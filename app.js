@@ -82,6 +82,35 @@ function updateSliders() {
 
 window.addEventListener('resize', updateSliders);
 
+// iOS can retain a different visual viewport after its keyboard/toolbars close.
+// Measure the unshifted fixed edge so browsers that already anchor correctly
+// get zero correction, rather than applying the viewport offset twice.
+(() => {
+    const nav = document.querySelector('.bottom-nav');
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    let shift = 0, frame = null;
+    const sync = () => {
+        frame = null;
+        const fixedBottom = nav.getBoundingClientRect().bottom - shift;
+        // Leave pinch zoom to the browser; normal scrolling remains scale 1.
+        const next = Math.abs(viewport.scale - 1) < 0.01
+            ? Math.round((viewport.offsetTop + viewport.height - fixedBottom) * 100) / 100
+            : 0;
+        if (next !== shift) {
+            shift = next;
+            nav.style.setProperty('--nav-viewport-shift', `${shift}px`);
+        }
+    };
+    const schedule = () => {
+        if (frame === null) frame = requestAnimationFrame(sync);
+    };
+    for (const event of ['resize', 'scroll', 'scrollend']) viewport.addEventListener(event, schedule, { passive: true });
+    for (const event of ['resize', 'scroll', 'pageshow']) window.addEventListener(event, schedule, { passive: true });
+    document.addEventListener('visibilitychange', schedule);
+    sync();
+})();
+
 window.switchView = function(view) {
     currentView = view;
     document.getElementById('main-view').style.display = view === 'main' ? 'block' : 'none';
