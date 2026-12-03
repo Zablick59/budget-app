@@ -43,8 +43,6 @@ let editingTxId = null;
 
 let currentView = 'main';
 let analyticsType = 'expense';
-let analyticsPeriod = { kind: 'month' };
-
 
 const form = document.getElementById('transaction-form');
 const categorySelect = document.getElementById('category-select');
@@ -162,9 +160,13 @@ document.querySelectorAll('.analytics-type-tab').forEach(btn => {
 
 const periodTabs = document.querySelectorAll('.analytics-period-tab');
 const periodDialog = document.getElementById('analytics-period-dialog');
-const periodMode = document.getElementById('analytics-period-mode');
-const periodMonth = document.getElementById('analytics-month');
+const periodTitle = document.getElementById('analytics-period-title');
+const periodForm = document.getElementById('analytics-period-form');
+const periodPicker = document.getElementById('analytics-period-picker');
+const periodYearField = document.getElementById('analytics-period-year-field');
 const periodYear = document.getElementById('analytics-year');
+const periodOptions = document.getElementById('analytics-period-options');
+const periodCurrent = document.getElementById('analytics-period-current');
 const periodFrom = document.getElementById('analytics-date-from');
 const periodTo = document.getElementById('analytics-date-to');
 const periodError = document.getElementById('analytics-period-error');
@@ -172,65 +174,116 @@ const periodLabel = document.getElementById('analytics-period-label');
 const dateLabel = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
 const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' });
 const monthName = new Intl.DateTimeFormat('ru-RU', { month: 'long' });
-for (let month = 0; month < 12; month++) {
-    const name = monthName.format(new Date(2000, month, 1));
-    periodMonth.add(new Option(name[0].toUpperCase() + name.slice(1), month));
+const periodStorageKey = 'budgetAnalyticsPeriod';
+const rememberedPeriods = {};
+let analyticsPeriod = { kind: 'month' };
+try {
+    const saved = JSON.parse(localStorage.getItem(periodStorageKey));
+    for (const kind of ['month', 'year', 'custom']) {
+        const range = saved?.ranges?.[kind];
+        if (FinanceData.validDate(range?.start) && FinanceData.validDate(range?.end) && range.start <= range.end) {
+            rememberedPeriods[kind] = { start: range.start, end: range.end };
+        }
+    }
+    const kind = saved?.active;
+    if (['day', 'week', 'month', 'year'].includes(kind) || (kind === 'custom' && rememberedPeriods.custom)) {
+        analyticsPeriod = { kind, ...rememberedPeriods[kind] };
+    }
+} catch { /* Analytics still works if browser preferences are unavailable. */ }
+
+function selectAnalyticsPeriod(kind, range = rememberedPeriods[kind]) {
+    if (range) rememberedPeriods[kind] = range;
+    analyticsPeriod = { kind, ...range };
+    try {
+        localStorage.setItem(periodStorageKey, JSON.stringify({ active: kind, ranges: rememberedPeriods }));
+    } catch { /* Keep the selection for the current page. */ }
+    if (periodDialog.open) periodDialog.close();
+    updateAnalytics();
 }
 
-function updatePeriodFields() {
-    const custom = periodMode.value === 'custom';
-    document.getElementById('analytics-period-dates').hidden = !custom;
-    document.getElementById('analytics-period-month-field').hidden = periodMode.value !== 'month';
-    document.getElementById('analytics-period-year-field').hidden = custom;
-    periodFrom.disabled = periodTo.disabled = !custom;
+function renderPeriodOptions(kind, year) {
+    const saved = dateFromString(analyticsDateRange({ kind, ...rememberedPeriods[kind] }).start);
+    const isMonth = kind === 'month';
+    const choices = isMonth ? Array.from({ length: 12 }, (_, month) => month) : availableAnalyticsYears();
+    periodOptions.replaceChildren(...choices.map(value => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-secondary';
+        const choiceYear = isMonth ? year : value;
+        const start = localDateString(new Date(choiceYear, isMonth ? value : 0, 1));
+        const end = localDateString(new Date(choiceYear, isMonth ? value + 1 : 12, 0));
+        button.textContent = isMonth ? monthName.format(dateFromString(start)) : String(choiceYear);
+        const selected = choiceYear === saved.getFullYear() && (!isMonth || value === saved.getMonth());
+        button.setAttribute('aria-pressed', String(selected));
+        button.addEventListener('click', () => selectAnalyticsPeriod(kind, { start, end }));
+        return button;
+    }));
+}
+
+function availableAnalyticsYears() {
+    const now = new Date().getFullYear();
+    const years = new Set([now, now - 1]);
+    for (const tx of transactions) years.add(Number(tx.date.slice(0, 4)));
+    for (const range of Object.values(rememberedPeriods)) {
+        years.add(Number(range.start.slice(0, 4)));
+        years.add(Number(range.end.slice(0, 4)));
+    }
+    return [...years].sort((a, b) => b - a);
+}
+
+function openPeriodDialog(kind) {
+    if (periodDialog.open) return;
+    const custom = kind === 'custom';
+    periodTitle.textContent = { custom: 'Диапазон дат', month: 'Выбрать месяц', year: 'Выбрать год' }[kind];
+    periodForm.hidden = !custom;
+    periodPicker.hidden = custom;
+    periodYearField.hidden = kind !== 'month';
     periodError.hidden = true;
-}
-
-function openPeriodDialog(mode) {
-    const { start, end } = analyticsDateRange();
-    const today = localDateString(new Date());
-    const selected = dateFromString(today >= start && today <= end ? today : start);
-    const years = new Set([new Date().getFullYear(), selected.getFullYear(),
-        ...transactions.map(tx => Number(tx.date.slice(0, 4)))]);
-    periodYear.replaceChildren(...Array.from(years).sort((a, b) => b - a).map(year => new Option(year, year)));
-    periodYear.value = selected.getFullYear();
-    periodMonth.value = selected.getMonth();
-    periodFrom.value = start;
-    periodTo.value = end;
-    syncDateDisplay(periodFrom);
-    syncDateDisplay(periodTo);
-    periodMode.value = mode;
-    updatePeriodFields();
+    if (custom) {
+        const { start, end } = rememberedPeriods.custom ?? analyticsDateRange();
+        periodFrom.value = start;
+        periodTo.value = end;
+        syncDateDisplay(periodFrom);
+        syncDateDisplay(periodTo);
+    } else {
+        periodCurrent.textContent = kind === 'month' ? 'Этот месяц' : 'Этот год';
+        periodCurrent.onclick = () => {
+            delete rememberedPeriods[kind];
+            selectAnalyticsPeriod(kind);
+        };
+        const { start } = analyticsDateRange({ kind, ...rememberedPeriods[kind] });
+        const year = Number(start.slice(0, 4));
+        if (kind === 'month') {
+            periodYear.replaceChildren(...availableAnalyticsYears().map(value => new Option(value, value)));
+            periodYear.value = year;
+        }
+        renderPeriodOptions(kind, year);
+    }
     periodDialog.showModal();
 }
 
 document.getElementById('analytics-calendar').addEventListener('click', () => openPeriodDialog('custom'));
-document.getElementById('analytics-period-cancel').addEventListener('click', () => periodDialog.close());
-periodMode.addEventListener('change', updatePeriodFields);
+periodLabel.addEventListener('click', () => {
+    const kind = analyticsPeriod.kind;
+    openPeriodDialog(kind === 'month' || kind === 'year' ? kind : 'custom');
+});
+for (const button of periodDialog.querySelectorAll('[data-period-close]')) {
+    button.addEventListener('click', () => periodDialog.close());
+}
+periodYear.addEventListener('change', () => renderPeriodOptions('month', Number(periodYear.value)));
 for (const input of [periodFrom, periodTo]) {
     input.addEventListener('input', () => { periodError.hidden = true; });
 }
-document.getElementById('analytics-period-form').addEventListener('submit', event => {
+periodForm.addEventListener('submit', event => {
     event.preventDefault();
-    const kind = periodMode.value;
-    if (kind === 'custom') {
-        const start = periodFrom.value;
-        const end = periodTo.value;
-        if (!FinanceData.validDate(start) || !FinanceData.validDate(end) || start > end) {
-            periodError.textContent = 'Укажите две даты. Конечная дата должна быть не раньше начальной.';
-            periodError.hidden = false;
-            return;
-        }
-        analyticsPeriod = { kind, start, end };
-    } else {
-        const month = kind === 'month' ? Number(periodMonth.value) : 0;
-        const year = Number(periodYear.value);
-        const start = new Date(year, month, 1);
-        const end = new Date(year, kind === 'year' ? 12 : month + 1, 0);
-        analyticsPeriod = { kind, start: localDateString(start), end: localDateString(end) };
+    const start = periodFrom.value;
+    const end = periodTo.value;
+    if (!FinanceData.validDate(start) || !FinanceData.validDate(end) || start > end) {
+        periodError.textContent = 'Укажите две даты. Конечная дата должна быть не раньше начальной.';
+        periodError.hidden = false;
+        return;
     }
-    periodDialog.close();
-    updateAnalytics();
+    selectAnalyticsPeriod('custom', { start, end });
 });
 
 for (const button of periodTabs) {
@@ -243,8 +296,7 @@ for (const button of periodTabs) {
     };
     button.addEventListener('click', event => {
         if (held && event.detail !== 0) return;
-        analyticsPeriod = { kind };
-        updateAnalytics();
+        selectAnalyticsPeriod(kind);
     });
     if (kind !== 'month' && kind !== 'year') continue;
     button.addEventListener('pointerdown', event => {
@@ -965,10 +1017,10 @@ function renderHistory() {
     });
 }
 
-function analyticsDateRange() {
-    if (analyticsPeriod.start) return analyticsPeriod;
+function analyticsDateRange(period = analyticsPeriod) {
+    if (period.start) return period;
     const today = new Date();
-    const kind = analyticsPeriod.kind;
+    const { kind } = period;
     const start = new Date(today);
     const end = new Date(today);
     if (kind === 'week') {
