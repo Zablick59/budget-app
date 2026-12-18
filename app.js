@@ -167,6 +167,7 @@ const periodYearField = document.getElementById('analytics-period-year-field');
 const periodYear = document.getElementById('analytics-year');
 const periodOptions = document.getElementById('analytics-period-options');
 const periodCurrent = document.getElementById('analytics-period-current');
+const periodReset = document.getElementById('analytics-period-reset');
 const periodFrom = document.getElementById('analytics-date-from');
 const periodTo = document.getElementById('analytics-date-to');
 const periodError = document.getElementById('analytics-period-error');
@@ -191,14 +192,46 @@ try {
     }
 } catch { /* Analytics still works if browser preferences are unavailable. */ }
 
+function closePeriodDialog() {
+    if (!periodDialog.open || periodDialog.classList.contains('is-closing')) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !periodDialog.animate) {
+        periodDialog.close();
+        return;
+    }
+
+    // Keep the dialog in the top layer until its exit finishes, including on Safari.
+    periodDialog.classList.add('is-closing');
+    const animation = periodDialog.animate(
+        [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(6px) scale(.96)' }],
+        { duration: 150, easing: 'ease-out', fill: 'forwards' }
+    );
+    const finish = () => {
+        if (periodDialog.classList.contains('is-closing')) periodDialog.close();
+        animation.cancel();
+    };
+    animation.finished.then(finish, finish);
+}
+
+periodDialog.addEventListener('close', () => periodDialog.classList.remove('is-closing'));
+periodDialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    closePeriodDialog();
+});
+
 function selectAnalyticsPeriod(kind, range = rememberedPeriods[kind]) {
+    if (periodDialog.classList.contains('is-closing')) return;
     if (range) rememberedPeriods[kind] = range;
     analyticsPeriod = { kind, ...range };
     try {
         localStorage.setItem(periodStorageKey, JSON.stringify({ active: kind, ranges: rememberedPeriods }));
     } catch { /* Keep the selection for the current page. */ }
-    if (periodDialog.open) periodDialog.close();
+    closePeriodDialog();
     updateAnalytics();
+}
+
+function selectCurrentPeriod(kind) {
+    delete rememberedPeriods[kind];
+    selectAnalyticsPeriod(kind);
 }
 
 function renderPeriodOptions(kind, year) {
@@ -231,7 +264,7 @@ function availableAnalyticsYears() {
     return [...years].sort((a, b) => b - a);
 }
 
-function openPeriodDialog(kind) {
+function openPeriodDialog(kind, initialYear) {
     if (periodDialog.open) return;
     const custom = kind === 'custom';
     periodTitle.textContent = { custom: 'Диапазон дат', month: 'Выбрать месяц', year: 'Выбрать год' }[kind];
@@ -240,6 +273,7 @@ function openPeriodDialog(kind) {
     periodYearField.hidden = kind !== 'month';
     periodError.hidden = true;
     if (custom) {
+        periodReset.hidden = !rememberedPeriods.custom;
         const { start, end } = rememberedPeriods.custom ?? analyticsDateRange();
         periodFrom.value = start;
         periodTo.value = end;
@@ -247,12 +281,9 @@ function openPeriodDialog(kind) {
         syncDateDisplay(periodTo);
     } else {
         periodCurrent.textContent = kind === 'month' ? 'Этот месяц' : 'Этот год';
-        periodCurrent.onclick = () => {
-            delete rememberedPeriods[kind];
-            selectAnalyticsPeriod(kind);
-        };
+        periodCurrent.onclick = () => selectCurrentPeriod(kind);
         const { start } = analyticsDateRange({ kind, ...rememberedPeriods[kind] });
-        const year = Number(start.slice(0, 4));
+        const year = initialYear ?? Number(start.slice(0, 4));
         if (kind === 'month') {
             periodYear.replaceChildren(...availableAnalyticsYears().map(value => new Option(value, value)));
             periodYear.value = year;
@@ -260,16 +291,26 @@ function openPeriodDialog(kind) {
         renderPeriodOptions(kind, year);
     }
     periodDialog.showModal();
+    // Opening the sheet must not put focus on the native year or date picker.
+    periodTitle.focus({ preventScroll: true });
 }
 
 document.getElementById('analytics-calendar').addEventListener('click', () => openPeriodDialog('custom'));
 periodLabel.addEventListener('click', () => {
     const kind = analyticsPeriod.kind;
-    openPeriodDialog(kind === 'month' || kind === 'year' ? kind : 'custom');
+    if (kind === 'month' || kind === 'year') {
+        openPeriodDialog('month', Number(analyticsDateRange().start.slice(0, 4)));
+    } else {
+        openPeriodDialog('custom');
+    }
 });
 for (const button of periodDialog.querySelectorAll('[data-period-close]')) {
-    button.addEventListener('click', () => periodDialog.close());
+    button.addEventListener('click', closePeriodDialog);
 }
+periodReset.addEventListener('click', () => {
+    delete rememberedPeriods.custom;
+    selectAnalyticsPeriod('month');
+});
 periodYear.addEventListener('change', () => renderPeriodOptions('month', Number(periodYear.value)));
 for (const input of [periodFrom, periodTo]) {
     input.addEventListener('input', () => { periodError.hidden = true; });
@@ -299,6 +340,11 @@ for (const button of periodTabs) {
         selectAnalyticsPeriod(kind);
     });
     if (kind !== 'month' && kind !== 'year') continue;
+    button.addEventListener('keydown', event => {
+        if (event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        openPeriodDialog(kind);
+    });
     button.addEventListener('pointerdown', event => {
         if (!event.isPrimary || event.button !== 0) return;
         cancelHold();

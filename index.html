@@ -174,17 +174,24 @@
     </nav>
 
     <dialog id="analytics-period-dialog" aria-labelledby="analytics-period-title">
-        <h3 id="analytics-period-title">Период аналитики</h3>
+        <h3 id="analytics-period-title" tabindex="-1" autofocus>Период аналитики</h3>
         <form id="analytics-period-form">
-            <label for="analytics-date-from">С даты</label>
-            <div class="date-field"><span class="date-display" aria-hidden="true"></span><input type="date" id="analytics-date-from" min="1000-01-01" max="9999-12-31" required></div>
-            <label for="analytics-date-to">По дату включительно</label>
-            <div class="date-field"><span class="date-display" aria-hidden="true"></span><input type="date" id="analytics-date-to" min="1000-01-01" max="9999-12-31" required></div>
+            <div class="analytics-date-range">
+                <div>
+                    <label for="analytics-date-from">С даты</label>
+                    <div class="date-field"><span class="date-display" aria-hidden="true"></span><input type="date" id="analytics-date-from" min="1000-01-01" max="9999-12-31" required></div>
+                </div>
+                <div>
+                    <label for="analytics-date-to">По дату</label>
+                    <div class="date-field"><span class="date-display" aria-hidden="true"></span><input type="date" id="analytics-date-to" min="1000-01-01" max="9999-12-31" required></div>
+                </div>
+            </div>
             <p id="analytics-period-error" role="alert" hidden></p>
             <div class="modal-buttons">
                 <button type="button" class="btn-secondary" data-period-close>Отмена</button>
                 <button type="submit" class="submit-btn">Применить</button>
             </div>
+            <button type="button" class="analytics-period-reset" id="analytics-period-reset" hidden>Сбросить диапазон</button>
         </form>
         <div id="analytics-period-picker" hidden>
             <div id="analytics-period-year-field">
