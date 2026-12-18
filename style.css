@@ -527,7 +527,39 @@ input[type="text"], input[type="number"], input[type="date"], select {
     gap: 12px;
     margin-top: 8px;
 }
+.analytics-month-nav {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+.analytics-month-step {
+    display: grid;
+    place-items: center;
+    flex: 0 0 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #636366;
+    cursor: pointer;
+}
+.analytics-month-step::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 1.8px 1.8px 0;
+    transform: rotate(-45deg);
+}
+.analytics-month-step[data-month-step="-1"]::before { transform: rotate(135deg); }
+.analytics-month-step:active { background: #e5e5ea; }
+.analytics-month-step:disabled { opacity: .4; cursor: default; }
+.analytics-month-nav:has(.analytics-month-step:not([hidden])) .analytics-period-label {
+    width: 148px;
+    text-align: center;
+}
 .analytics-period-label {
+    min-width: 0;
     min-height: 44px;
     padding: 4px 0;
     background: transparent;

@@ -106,7 +106,11 @@
                 <button type="button" class="tab analytics-period-tab" data-period="year">Год</button>
             </div>
             <div class="analytics-period-tools">
-                <button type="button" class="analytics-period-label" id="analytics-period-label" aria-haspopup="dialog" aria-controls="analytics-period-dialog"></button>
+                <div class="analytics-month-nav">
+                    <button type="button" class="analytics-month-step" data-month-step="-1" aria-label="Предыдущий месяц" hidden></button>
+                    <button type="button" class="analytics-period-label" id="analytics-period-label" aria-haspopup="dialog" aria-controls="analytics-period-dialog"><span id="analytics-period-text" aria-live="polite" aria-atomic="true"></span></button>
+                    <button type="button" class="analytics-month-step" data-month-step="1" aria-label="Следующий месяц" hidden></button>
+                </div>
                 <button type="button" class="btn-secondary" id="analytics-calendar" aria-label="Выбрать период аналитики" aria-haspopup="dialog" aria-controls="analytics-period-dialog">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M8 3v4m8-4v4M3 10h18m-13 5h2m4 0h2"/></svg>
                 </button>

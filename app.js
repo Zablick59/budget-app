@@ -172,6 +172,8 @@ const periodFrom = document.getElementById('analytics-date-from');
 const periodTo = document.getElementById('analytics-date-to');
 const periodError = document.getElementById('analytics-period-error');
 const periodLabel = document.getElementById('analytics-period-label');
+const periodText = document.getElementById('analytics-period-text');
+const monthSteps = document.querySelectorAll('[data-month-step]');
 const dateLabel = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
 const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' });
 const monthName = new Intl.DateTimeFormat('ru-RU', { month: 'long' });
@@ -234,6 +236,22 @@ function selectCurrentPeriod(kind) {
     selectAnalyticsPeriod(kind);
 }
 
+function calendarPeriodRange(year, month) {
+    return {
+        start: localDateString(new Date(year, month ?? 0, 1)),
+        end: localDateString(new Date(year, month === undefined ? 12 : month + 1, 0))
+    };
+}
+
+for (const button of monthSteps) {
+    button.addEventListener('click', () => {
+        if (analyticsPeriod.kind !== 'month') return;
+        const month = dateFromString(analyticsDateRange().start);
+        const range = calendarPeriodRange(month.getFullYear(), month.getMonth() + Number(button.dataset.monthStep));
+        if (FinanceData.validDate(range.start)) selectAnalyticsPeriod('month', range);
+    });
+}
+
 function renderPeriodOptions(kind, year) {
     const saved = dateFromString(analyticsDateRange({ kind, ...rememberedPeriods[kind] }).start);
     const isMonth = kind === 'month';
@@ -243,8 +261,7 @@ function renderPeriodOptions(kind, year) {
         button.type = 'button';
         button.className = 'btn-secondary';
         const choiceYear = isMonth ? year : value;
-        const start = localDateString(new Date(choiceYear, isMonth ? value : 0, 1));
-        const end = localDateString(new Date(choiceYear, isMonth ? value + 1 : 12, 0));
+        const { start, end } = calendarPeriodRange(choiceYear, isMonth ? value : undefined);
         button.textContent = isMonth ? monthName.format(dateFromString(start)) : String(choiceYear);
         const selected = choiceYear === saved.getFullYear() && (!isMonth || value === saved.getMonth());
         button.setAttribute('aria-pressed', String(selected));
@@ -1067,18 +1084,14 @@ function analyticsDateRange(period = analyticsPeriod) {
     if (period.start) return period;
     const today = new Date();
     const { kind } = period;
+    if (kind === 'month') return calendarPeriodRange(today.getFullYear(), today.getMonth());
+    if (kind === 'year') return calendarPeriodRange(today.getFullYear());
     const start = new Date(today);
     const end = new Date(today);
     if (kind === 'week') {
         start.setDate(today.getDate() - (today.getDay() || 7) + 1);
         end.setTime(start.getTime());
         end.setDate(start.getDate() + 6);
-    } else if (kind === 'month') {
-        start.setDate(1);
-        end.setMonth(today.getMonth() + 1, 0);
-    } else if (kind === 'year') {
-        start.setMonth(0, 1);
-        end.setMonth(11, 31);
     }
     return { start: localDateString(start), end: localDateString(end) };
 }
@@ -1091,11 +1104,16 @@ function updatePeriodLabel(start, end) {
         button.setAttribute('aria-pressed', String(active));
     }
     const firstDay = dateFromString(start);
+    for (const button of monthSteps) {
+        button.hidden = kind !== 'month';
+        const next = new Date(firstDay.getFullYear(), firstDay.getMonth() + Number(button.dataset.monthStep), 1);
+        button.disabled = !FinanceData.validDate(localDateString(next));
+    }
     let label = dateLabel.format(firstDay);
     if (kind === 'month') label = monthLabel.format(firstDay);
     else if (kind === 'year') label = start.slice(0, 4) + ' год';
     else if (start !== end) label += ' — ' + dateLabel.format(dateFromString(end));
-    if (periodLabel.textContent !== label) periodLabel.textContent = label;
+    if (periodText.textContent !== label) periodText.textContent = label;
     updateSliders();
 }
 
