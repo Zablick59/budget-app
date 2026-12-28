@@ -1226,7 +1226,15 @@ function updateAnalytics() {
 
     document.getElementById('analytics-total-sum').innerText = money(scopeTotal / 100);
     document.getElementById('analytics-chart-scope').hidden = !analyticsOtherOpen;
-    chartCenterBack.hidden = !analyticsOtherOpen;
+    chartCenterBack.disabled = !analyticsOtherOpen;
+    if (analyticsOtherOpen) {
+        chartCenterBack.setAttribute('aria-label', 'Вернуться к общей диаграмме');
+        chartCenterBack.setAttribute('aria-describedby', 'analytics-total-sum analytics-total-currency');
+    } else {
+        chartCenterBack.removeAttribute('aria-label');
+        chartCenterBack.removeAttribute('aria-describedby');
+    }
+    fitChartAmount();
     document.getElementById('stat-max').innerText = sMaxTx ? money(sMaxTx.amount) + ' ₽' : '-';
     document.getElementById('stat-max-cat').innerText = sMaxTx ? getCatName(sMaxTx.categoryId) : '';
     document.getElementById('stat-min').innerText = sMinTx ? money(sMinTx.amount) + ' ₽' : '-';
@@ -1238,22 +1246,18 @@ function updateAnalytics() {
     if (!analyticsOtherOpen && otherTotal) {
         sectors.push({ id: otherId, name: 'Другое', icon: '🗂️', color: '#a4a4ad', amount: otherTotal / 100 });
     }
-    otherButton.hidden = !otherTotal;
-    otherButton.classList.toggle('chart-back', analyticsOtherOpen);
-    otherButton.textContent = analyticsOtherOpen
-        ? 'К общей диаграмме'
-        : otherTotal ? `Другое · ${BudgetChart.percentLabel(otherTotal / total)} · ${money(otherTotal / 100)} ₽` : '';
-    otherButton.onclick = () => selectChartCategory(analyticsOtherOpen ? 'all' : otherId);
+    otherButton.hidden = analyticsOtherOpen || !otherTotal;
+    otherButton.textContent = otherTotal ? `Другое · ${BudgetChart.percentLabel(otherTotal / total)} · ${money(otherTotal / 100)} ₽` : '';
+    otherButton.onclick = () => selectChartCategory(otherId);
     chart.update(sectors, scopeTotal / 100, isSingleCat ? catFilterVal : 'all', {
         key: `${analyticsType}:${start}:${end}`,
         groupId: otherTotal ? otherId : null,
         expanded: analyticsOtherOpen
     });
     if (wasOtherOpen !== analyticsOtherOpen) {
-        const center = document.querySelector('.chart-center-text');
-        center.getAnimations?.().forEach(animation => animation.cancel());
+        chartCenter.getAnimations?.().forEach(animation => animation.cancel());
         if (chart.scopeTransition) {
-            center.animate?.(
+            chartCenter.animate?.(
                 [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
                 { duration: 230, easing: 'ease-out' }
             );
@@ -1343,6 +1347,21 @@ function selectChartCategory(id) {
 }
 const chart = new BudgetChart(document.getElementById('analytics-chart'), selectChartCategory);
 const chartCenterBack = document.getElementById('analytics-chart-center-back');
+const chartCenter = chartCenterBack.parentElement;
+
+function fitChartAmount() {
+    const available = chartCenter.clientWidth;
+    if (!available) return;
+    chartCenterBack.style.removeProperty('--chart-amount-size');
+    const width = chartCenterBack.scrollWidth;
+    if (width > available) {
+        const fontSize = parseFloat(getComputedStyle(chartCenterBack).fontSize);
+        chartCenterBack.style.setProperty('--chart-amount-size', `${fontSize * (available - 1) / width}px`);
+    }
+}
+
+window.addEventListener('resize', fitChartAmount);
+document.fonts?.ready.then(fitChartAmount);
 chartCenterBack.addEventListener('click', event => {
     selectChartCategory('all');
     if (event.detail === 0) document.getElementById('analytics-chart-other').focus({ preventScroll: true });
