@@ -1149,6 +1149,7 @@ function updateAnalytics() {
 
     const oldCatVal = catFilterEl.value;
     const wasOtherOverview = catFilterEl.selectedOptions[0]?.dataset.group === 'other';
+    const wasOtherOpen = analyticsOtherOpen;
     const keepOtherOpen = analyticsOtherOpen && oldCatVal !== 'all';
     analyticsOtherOpen = grouped.length > 0 && (wasOtherOverview || keepOtherOpen || groupedIds.has(oldCatVal));
     const otherTotal = grouped.reduce((sum, item) => sum + catSums.get(item.id), 0);
@@ -1242,7 +1243,21 @@ function updateAnalytics() {
         ? 'К общей диаграмме'
         : otherTotal ? `Другое · ${BudgetChart.percentLabel(otherTotal / total)} · ${money(otherTotal / 100)} ₽` : '';
     otherButton.onclick = () => selectChartCategory(analyticsOtherOpen ? 'all' : otherId);
-    chart.update(sectors, scopeTotal / 100, isSingleCat ? catFilterVal : 'all');
+    chart.update(sectors, scopeTotal / 100, isSingleCat ? catFilterVal : 'all', {
+        key: `${analyticsType}:${start}:${end}`,
+        groupId: otherTotal ? otherId : null,
+        expanded: analyticsOtherOpen
+    });
+    if (wasOtherOpen !== analyticsOtherOpen) {
+        const center = document.querySelector('.chart-center-text');
+        center.getAnimations?.().forEach(animation => animation.cancel());
+        if (chart.scopeTransition) {
+            center.animate?.(
+                [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+                { duration: 230, easing: 'ease-out' }
+            );
+        }
+    }
 
     const listEl = document.getElementById('analytics-categories-list');
     listEl.innerHTML = '';
