@@ -1226,6 +1226,7 @@ function updateAnalytics() {
 
     document.getElementById('analytics-total-sum').innerText = money(scopeTotal / 100);
     document.getElementById('analytics-chart-scope').hidden = !analyticsOtherOpen;
+    chartCenterBack.hidden = !analyticsOtherOpen;
     document.getElementById('stat-max').innerText = sMaxTx ? money(sMaxTx.amount) + ' ₽' : '-';
     document.getElementById('stat-max-cat').innerText = sMaxTx ? getCatName(sMaxTx.categoryId) : '';
     document.getElementById('stat-min').innerText = sMinTx ? money(sMinTx.amount) + ' ₽' : '-';
@@ -1341,6 +1342,11 @@ function selectChartCategory(id) {
     updateAnalytics();
 }
 const chart = new BudgetChart(document.getElementById('analytics-chart'), selectChartCategory);
+const chartCenterBack = document.getElementById('analytics-chart-center-back');
+chartCenterBack.addEventListener('click', event => {
+    selectChartCategory('all');
+    if (event.detail === 0) document.getElementById('analytics-chart-other').focus({ preventScroll: true });
+});
 
 const editModal = document.getElementById('edit-modal');
 const editCategorySelect = document.getElementById('edit-category-select');

@@ -686,6 +686,39 @@ body:has(#analytics-period-dialog[open]) { overflow: hidden; }
     pointer-events: none;
 }
 
+.chart-center-text:has(.chart-center-back:not([hidden])) {
+    width: min(108px, 37vw);
+    aspect-ratio: 1;
+    padding: 8px;
+}
+.chart-center-text > span { position: relative; }
+.chart-center-back {
+    position: absolute;
+    inset: 0;
+    border: 1px solid #dfe0e5;
+    border-radius: 50%;
+    background: #ffffffa6;
+    pointer-events: auto;
+    cursor: pointer;
+    transition: background-color 140ms ease;
+}
+.chart-center-back:active { background: #e5e5ea; }
+#analytics-chart-scope::before {
+    content: '';
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin: 0 5px 2px 2px;
+    border: solid currentColor;
+    border-width: 0 0 1.6px 1.6px;
+    transform: rotate(45deg);
+}
+#analytics-total-currency {
+    color: #8e8e93;
+    font-size: 14px;
+    font-weight: 600;
+}
+
 #analytics-chart-other {
     display: flex;
     align-items: center;
@@ -730,6 +763,7 @@ body:has(#analytics-period-dialog[open]) { overflow: hidden; }
     overflow-wrap: anywhere;
     text-align: center;
 }
+.chart-center-text:has(.chart-center-back:not([hidden])) #analytics-total-sum { max-width: 100%; }
 
 .analytics-stats {
     display: flex;

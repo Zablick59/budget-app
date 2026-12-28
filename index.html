@@ -119,9 +119,10 @@
             <div class="chart-container">
                 <canvas id="analytics-chart"></canvas>
                 <div class="chart-center-text">
+                    <button type="button" class="chart-center-back" id="analytics-chart-center-back" aria-label="Вернуться к общей диаграмме" aria-describedby="analytics-chart-scope analytics-total-sum analytics-total-currency" hidden></button>
                     <span id="analytics-chart-scope" hidden>Другое</span>
                     <span id="analytics-total-sum">0</span>
-                    <span style="font-size: 14px; font-weight: 600; color: #8e8e93;">₽</span>
+                    <span id="analytics-total-currency">₽</span>
                 </div>
             </div>
             <button type="button" class="btn-secondary" id="analytics-chart-other" aria-controls="analytics-chart analytics-categories-list" hidden></button>
