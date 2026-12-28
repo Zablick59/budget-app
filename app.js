@@ -1120,6 +1120,7 @@ document.getElementById('analytics-cat-filter').addEventListener('change', updat
 document.getElementById('analytics-sort').addEventListener('change', updateAnalytics);
 
 let lastIsSingleCat = null;
+let analyticsOtherOpen = false;
 
 function isIncludedInAnalytics(tx) {
     return tx.includeInAnalytics !== false && accounts.find(a => a.id === tx.from)?.includeInAnalytics !== false;
@@ -1138,16 +1139,20 @@ function updateAnalytics() {
     const catSums = new Map();
     for (const tx of periodTxs) catSums.set(tx.categoryId, (catSums.get(tx.categoryId) ?? 0) + cents(tx.amount));
     const total = [...catSums.values()].reduce((sum, amount) => sum + amount, 0);
-    const totalSum = total / 100;
     const chartData = [...catSums].map(([id, amount]) => {
         const cat = typeCats.find(c => c.id === id) || { name: 'Удалено', icon: '❓', color: '#8E8E93', id };
         return { ...cat, amount: amount / 100 };
     }).sort((a, b) => b.amount - a.amount);
     const primary = chartData.filter(item => BudgetChart.labelFits(catSums.get(item.id) / total));
     const grouped = chartData.slice(primary.length);
+    const groupedIds = new Set(grouped.map(item => item.id));
 
     const oldCatVal = catFilterEl.value;
-    const wasOther = catFilterEl.selectedOptions[0]?.dataset.group === 'other';
+    const wasOtherOverview = catFilterEl.selectedOptions[0]?.dataset.group === 'other';
+    const keepOtherOpen = analyticsOtherOpen && oldCatVal !== 'all';
+    analyticsOtherOpen = grouped.length > 0 && (wasOtherOverview || keepOtherOpen || groupedIds.has(oldCatVal));
+    const otherTotal = grouped.reduce((sum, item) => sum + catSums.get(item.id), 0);
+    const scopeTotal = analyticsOtherOpen ? otherTotal : total;
     catFilterEl.replaceChildren(new Option('Все категории', 'all'));
     const filterCats = [...typeCats];
     const knownIds = new Set(filterCats.map(c => c.id));
@@ -1157,20 +1162,26 @@ function updateAnalytics() {
             filterCats.push({ id: t.categoryId, name: 'Удалённая категория', icon: '❓' });
         }
     });
-    filterCats.forEach(c => catFilterEl.add(new Option(`${c.icon} ${c.name}`, c.id)));
+    for (const cat of filterCats) {
+        if (!analyticsOtherOpen || groupedIds.has(cat.id)) {
+            catFilterEl.add(new Option(`${cat.icon} ${cat.name}`, cat.id));
+        }
+    }
     let otherId = 'chart-other';
     while (knownIds.has(otherId)) otherId += '-';
     if (grouped.length) {
-        const option = new Option('Другое', otherId);
+        const option = new Option(analyticsOtherOpen ? 'Все из «Другого»' : 'Другое', otherId);
         option.dataset.group = 'other';
         catFilterEl.add(option);
     }
-    if (wasOther) catFilterEl.value = grouped.length ? otherId : 'all';
-    else catFilterEl.value = knownIds.has(oldCatVal) ? oldCatVal : 'all';
+    if (analyticsOtherOpen) {
+        catFilterEl.value = !wasOtherOverview && groupedIds.has(oldCatVal) ? oldCatVal : otherId;
+    } else {
+        catFilterEl.value = !wasOtherOverview && knownIds.has(oldCatVal) ? oldCatVal : 'all';
+    }
 
     const catFilterVal = catFilterEl.value;
-    const isOther = grouped.length > 0 && catFilterVal === otherId;
-    const isSingleCat = catFilterVal !== 'all' && !isOther;
+    const isSingleCat = catFilterVal !== 'all' && catFilterVal !== otherId;
 
     if (lastIsSingleCat !== isSingleCat) {
         const oldSort = sortEl.value;
@@ -1191,11 +1202,8 @@ function updateAnalytics() {
         return c ? c.name : 'Удалено';
     };
 
-    let statsTxs = isSingleCat ? periodTxs.filter(t => t.categoryId === catFilterVal) : periodTxs;
-    if (isOther) {
-        const groupedIds = new Set(grouped.map(item => item.id));
-        statsTxs = periodTxs.filter(t => groupedIds.has(t.categoryId));
-    }
+    const scopeTxs = analyticsOtherOpen ? periodTxs.filter(t => groupedIds.has(t.categoryId)) : periodTxs;
+    const statsTxs = isSingleCat ? scopeTxs.filter(t => t.categoryId === catFilterVal) : scopeTxs;
     let sMaxTx = null;
     let sMinTx = null;
     let sFreqCounts = Object.create(null);
@@ -1215,7 +1223,8 @@ function updateAnalytics() {
         }
     }
 
-    document.getElementById('analytics-total-sum').innerText = money(totalSum);
+    document.getElementById('analytics-total-sum').innerText = money(scopeTotal / 100);
+    document.getElementById('analytics-chart-scope').hidden = !analyticsOtherOpen;
     document.getElementById('stat-max').innerText = sMaxTx ? money(sMaxTx.amount) + ' ₽' : '-';
     document.getElementById('stat-max-cat').innerText = sMaxTx ? getCatName(sMaxTx.categoryId) : '';
     document.getElementById('stat-min').innerText = sMinTx ? money(sMinTx.amount) + ' ₽' : '-';
@@ -1223,32 +1232,29 @@ function updateAnalytics() {
     document.getElementById('stat-freq').innerText = mostFreqCatId !== null ? getCatName(mostFreqCatId) : '-';
     document.getElementById('stat-freq-count').innerText = maxFreq > 0 ? `${maxFreq} ${getTxWord(maxFreq)}` : '';
 
-    // Reveal an individual small category when it is selected in the list or filter.
-    const selectedSmall = grouped.find(item => isSingleCat && item.id === catFilterVal);
-    const sectors = [...primary];
-    if (selectedSmall) sectors.push(selectedSmall);
-    const otherTotal = grouped.reduce((sum, item) => item === selectedSmall ? sum : sum + catSums.get(item.id), 0);
-    if (otherTotal) {
+    const sectors = analyticsOtherOpen ? grouped : [...primary];
+    if (!analyticsOtherOpen && otherTotal) {
         sectors.push({ id: otherId, name: 'Другое', icon: '🗂️', color: '#a4a4ad', amount: otherTotal / 100 });
-        const label = BudgetChart.percentLabel(otherTotal / total);
-        otherButton.textContent = `Другое · ${label} · ${money(otherTotal / 100)} ₽`;
     }
     otherButton.hidden = !otherTotal;
-    otherButton.setAttribute('aria-pressed', String(isOther));
-    otherButton.onclick = () => selectChartCategory(otherId);
-    chart.update(sectors, totalSum, catFilterVal);
+    otherButton.classList.toggle('chart-back', analyticsOtherOpen);
+    otherButton.textContent = analyticsOtherOpen
+        ? 'К общей диаграмме'
+        : otherTotal ? `Другое · ${BudgetChart.percentLabel(otherTotal / total)} · ${money(otherTotal / 100)} ₽` : '';
+    otherButton.onclick = () => selectChartCategory(analyticsOtherOpen ? 'all' : otherId);
+    chart.update(sectors, scopeTotal / 100, isSingleCat ? catFilterVal : 'all');
 
     const listEl = document.getElementById('analytics-categories-list');
     listEl.innerHTML = '';
 
     if (!isSingleCat) {
-        const detailData = [...(isOther ? grouped : chartData)];
+        const detailData = [...(analyticsOtherOpen ? grouped : chartData)];
         if (sortVal === 'asc') detailData.sort((a, b) => a.amount - b.amount);
         
         detailData.forEach(item => {
             const li = document.createElement('li');
             const styles = getStyleForColor(item.color);
-            const label = BudgetChart.percentLabel(catSums.get(item.id) / total);
+            const label = BudgetChart.percentLabel(catSums.get(item.id) / scopeTotal);
             
             li.onclick = () => {
                 catFilterEl.value = item.id;
@@ -1315,7 +1321,8 @@ function updateAnalytics() {
 
 function selectChartCategory(id) {
     const filter = document.getElementById('analytics-cat-filter');
-    filter.value = filter.value === id ? 'all' : id;
+    const overviewId = analyticsOtherOpen ? filter.querySelector('[data-group="other"]').value : 'all';
+    filter.value = filter.value === id ? overviewId : id;
     updateAnalytics();
 }
 const chart = new BudgetChart(document.getElementById('analytics-chart'), selectChartCategory);
