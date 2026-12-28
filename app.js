@@ -3,14 +3,14 @@ const money = FinanceData.format;
 const cents = FinanceData.cents;
 const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 function currentData() { return { transactions, categories, accounts, recentColors, visibility, wishlist }; }
-function persistChanges(patch, restoring = false) {
+function persistChanges(patch, restoring = false, onError = message => alert(message)) {
     try {
         const saved = FinanceData.save({ ...currentData(), ...patch }, restoring);
         ({ transactions, categories, accounts, recentColors, visibility, wishlist } = saved);
         document.getElementById('storage-notice').hidden = true;
         return true;
     } catch (error) {
-        alert(error.message);
+        onError(error.message);
         return false;
     }
 }
@@ -791,19 +791,60 @@ form.addEventListener('submit', (e) => {
     updateUI();
 });
 
-window.editBalance = function(id) {
+const balanceDialog = document.getElementById('balance-dialog');
+const balanceInput = document.getElementById('balance-input');
+const balanceError = document.getElementById('balance-error');
+let editingBalanceId = null;
+
+function resetBalanceError() {
+    balanceError.hidden = true;
+    balanceInput.removeAttribute('aria-invalid');
+}
+
+function showBalanceError(message) {
+    balanceError.textContent = message;
+    balanceError.hidden = false;
+}
+
+function editBalance(id) {
     const acc = accounts.find(a => a.id === id);
-    if (!acc) return;
-    const currentBalances = calculateBalances();
-    const newVal = prompt(`Введите новый баланс для счета "${acc.name}" (₽):`, currentBalances[id]);
-    
-    if (newVal === null) return;
-    const value = FinanceData.parseMoney(newVal);
-    if (value === null) return alert('Введите баланс числом, например 1000,50.');
-    const baseBalance = (cents(acc.baseBalance) + cents(value) - cents(currentBalances[id])) / 100;
-    if (!persistChanges({ accounts: accounts.map(a => a.id === id ? { ...a, baseBalance } : a) })) return;
+    if (!acc || balanceDialog.open) return;
+    editingBalanceId = id;
+    const formattedBalance = money(calculateBalances()[id]);
+    document.getElementById('balance-account-name').textContent = acc.name;
+    document.getElementById('balance-current').textContent = formattedBalance + ' ₽';
+    balanceInput.value = formattedBalance;
+    resetBalanceError();
+    balanceDialog.showModal();
+}
+
+balanceInput.addEventListener('focus', () => balanceInput.select());
+balanceInput.addEventListener('input', resetBalanceError);
+document.getElementById('balance-cancel').addEventListener('click', () => balanceDialog.close());
+balanceDialog.addEventListener('close', () => {
+    if (balanceDialog.open) return;
+    const trigger = [...document.querySelectorAll('[data-action="balance"]')]
+        .find(button => button.dataset.accountId === editingBalanceId);
+    editingBalanceId = null;
+    trigger?.focus({ preventScroll: true });
+});
+document.getElementById('balance-form').addEventListener('submit', event => {
+    event.preventDefault();
+    const acc = accounts.find(a => a.id === editingBalanceId);
+    if (!acc || !balanceDialog.open) return;
+    const value = FinanceData.parseMoney(balanceInput.value);
+    if (value === null) {
+        balanceInput.setAttribute('aria-invalid', 'true');
+        showBalanceError('Введите сумму с точностью до копеек, например 1 000,50.');
+        balanceInput.focus();
+        return;
+    }
+    const currentBalance = calculateBalances()[acc.id];
+    const baseBalance = (cents(acc.baseBalance) + cents(value) - cents(currentBalance)) / 100;
+    if (!persistChanges({ accounts: accounts.map(a => a.id === acc.id ? { ...a, baseBalance } : a) }, false, showBalanceError)) return;
+    balanceDialog.close();
     updateUI();
-};
+});
 
 window.toggleVisibility = function(id, event) {
     event.stopPropagation();
@@ -851,15 +892,18 @@ function renderAccountsList() {
                 <div class="eye-icon" data-action="visibility">
                     ${isVisible ? eyeOpenSVG : eyeClosedSVG}
                 </div>
-                <strong data-action="balance" style="cursor:pointer;">
+                <button type="button" class="account-balance-btn" data-action="balance" aria-haspopup="dialog" aria-controls="balance-dialog">
                     <span class="amount ${isVisible ? '' : 'blur-text'}">${money(bal)}</span>
                     <span class="currency">₽</span>
-                </strong>
+                </button>
             </div>
         `;
         accDiv.querySelector('[data-action="account"]').onclick = () => openAccountModal(acc.id);
         accDiv.querySelector('[data-action="visibility"]').onclick = event => toggleVisibility(acc.id, event);
-        accDiv.querySelector('[data-action="balance"]').onclick = () => editBalance(acc.id);
+        const balanceButton = accDiv.querySelector('[data-action="balance"]');
+        balanceButton.dataset.accountId = acc.id;
+        balanceButton.setAttribute('aria-label', `Изменить баланс счёта «${acc.name}»${isVisible ? `, ${money(bal)} ₽` : ''}`);
+        balanceButton.onclick = () => editBalance(acc.id);
         container.appendChild(accDiv);
     });
     

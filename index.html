@@ -178,7 +178,7 @@
         <button type="button" class="nav-item" id="nav-wishlist" onclick="switchView('wishlist')"><svg class="nav-icon" viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="4" width="20" height="24" rx="5"/><path d="m11 12 2 2 4-4M11 21h10M20 13h1"/></svg><span>Виш-лист</span></button>
     </nav>
 
-    <dialog id="analytics-period-dialog" aria-labelledby="analytics-period-title">
+    <dialog id="analytics-period-dialog" class="app-dialog" aria-labelledby="analytics-period-title">
         <h3 id="analytics-period-title" tabindex="-1" autofocus>Период аналитики</h3>
         <form id="analytics-period-form">
             <div class="analytics-date-range">
@@ -240,6 +240,23 @@
         <div class="wish-dialog-heading"><h3 id="wish-categories-title">Категории виш-листа</h3><button type="button" class="wish-close" data-wish-close aria-label="Закрыть" autofocus>✕</button></div>
         <p class="wish-hint">Здесь — ваши категории виш-листа. Категорию из расходов можно выбрать при добавлении покупки.</p><div id="wish-category-list"></div>
         <form id="wish-category-form"><h4 id="wish-category-form-title">Новая категория</h4><div class="wish-category-fields"><div><label for="wish-category-icon">Эмодзи</label><input id="wish-category-icon" type="text" maxlength="32" placeholder="📌"></div><div><label for="wish-category-name">Название</label><input id="wish-category-name" type="text" maxlength="80" required placeholder="Например, техника"></div></div><div id="wish-category-colors"></div><div class="wish-dialog-actions"><button id="wish-category-reset" type="button" class="btn-secondary" hidden>Отмена</button><button type="submit" class="submit-btn">Сохранить категорию</button></div></form>
+    </dialog>
+
+    <dialog id="balance-dialog" class="app-dialog" aria-labelledby="balance-dialog-title">
+        <form id="balance-form" novalidate>
+            <h3 id="balance-dialog-title" tabindex="-1" autofocus>Изменить баланс</h3>
+            <div class="balance-dialog-summary">
+                <p id="balance-account-name"></p>
+                <p class="balance-dialog-current">Текущий баланс <strong id="balance-current"></strong></p>
+            </div>
+            <label for="balance-input">Новый баланс, ₽</label>
+            <input id="balance-input" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-describedby="balance-error">
+            <p id="balance-error" role="alert" hidden></p>
+            <div class="modal-buttons">
+                <button type="button" class="btn-secondary" id="balance-cancel">Отмена</button>
+                <button type="submit" class="submit-btn">Сохранить</button>
+            </div>
+        </form>
     </dialog>
 
     <div id="account-modal" class="modal">

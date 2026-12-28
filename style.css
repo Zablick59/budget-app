@@ -101,6 +101,15 @@ body {
     gap: 8px;
 }
 
+.account-balance-btn {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
 .eye-icon {
     cursor: pointer;
     display: flex;
@@ -588,7 +597,7 @@ input[type="text"], input[type="number"], input[type="date"], select {
     stroke-linecap: round;
     stroke-linejoin: round;
 }
-#analytics-period-dialog {
+.app-dialog {
     width: calc(100% - 32px);
     max-width: 400px;
     max-height: calc(100dvh - 32px);
@@ -600,7 +609,7 @@ input[type="text"], input[type="number"], input[type="date"], select {
     border-radius: 14px;
     color: #1c1c1e;
 }
-#analytics-period-dialog::backdrop { background: #0006; }
+.app-dialog::backdrop { background: #0006; }
 #analytics-period-dialog.is-closing { pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
     #analytics-period-dialog[open]:not(.is-closing) {
@@ -619,9 +628,26 @@ input[type="text"], input[type="number"], input[type="date"], select {
     to { opacity: 1; transform: none; }
 }
 #analytics-period-dialog h3 { margin-bottom: 16px; }
-#analytics-period-title:focus { outline: none; }
+#analytics-period-title:focus, #balance-dialog-title:focus { outline: none; }
 #analytics-period-dialog label { display: block; margin-bottom: 6px; font-size: 13px; color: #636366; }
 #analytics-period-error { color: #b4232d; font-size: 13px; line-height: 1.4; }
+#balance-dialog-title { margin-bottom: 16px; }
+.balance-dialog-summary {
+    display: grid;
+    gap: 4px;
+    margin-bottom: 16px;
+    padding: 12px;
+    border-radius: 10px;
+    background: #f2f2f7;
+    overflow-wrap: anywhere;
+}
+#balance-account-name { font-weight: 600; }
+.balance-dialog-current { color: #636366; font-size: 13px; line-height: 1.5; }
+#balance-current { color: #1c1c1e; }
+#balance-form label { display: block; margin-bottom: 6px; color: #636366; font-size: 13px; }
+#balance-input { margin-bottom: 0; }
+#balance-input[aria-invalid="true"] { border-color: #b4232d; }
+#balance-error { margin-top: 8px; color: #b4232d; font-size: 13px; line-height: 1.4; }
 .analytics-date-range {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
