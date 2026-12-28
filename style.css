@@ -521,16 +521,19 @@ input[type="text"], input[type="number"], input[type="date"], select {
     -webkit-touch-callout: none;
 }
 .analytics-period-tools {
-    display: flex;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 4px;
     margin-top: 8px;
 }
 .analytics-month-nav {
+    grid-column: 2;
+    justify-self: center;
     display: flex;
     align-items: center;
     min-width: 0;
+    max-width: 100%;
 }
 .analytics-month-step {
     display: grid;
@@ -567,18 +570,21 @@ input[type="text"], input[type="number"], input[type="date"], select {
     color: #636366;
     font-size: 13px;
     font-weight: 600;
-    text-align: left;
+    text-align: center;
     cursor: pointer;
 }
 .analytics-period-label::first-letter { text-transform: uppercase; }
 .analytics-period-label::after { content: '⌄'; margin-left: 6px; }
 #analytics-calendar {
+    grid-column: 3;
     display: grid;
     place-items: center;
-    flex: 0 0 44px;
     height: 44px;
     padding: 0;
     color: #434348;
+}
+@media (max-width: 360px) {
+    .analytics-month-step { flex-basis: 34px; }
 }
 #analytics-calendar svg {
     width: 21px;
@@ -679,6 +685,27 @@ body:has(#analytics-period-dialog[open]) { overflow: hidden; }
     justify-content: center;
     pointer-events: none;
 }
+
+#analytics-chart-other {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: -36px auto 16px;
+    padding: 8px 12px;
+    min-height: 44px;
+    color: #434348;
+    font-size: 13px;
+}
+#analytics-chart-other::before {
+    content: '';
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #a4a4ad;
+}
+#analytics-chart-other[aria-pressed="true"] { background: #dcebe1; color: #1d6940; }
 
 #analytics-total-sum {
     font-size: clamp(15px, 4.8vw, 22px);

@@ -1,5 +1,16 @@
 // The ring stays fixed. Only selection bubbles and cached labels animate.
 class BudgetChart {
+    // Both lines fit inside a disk the width of the ring (42 logical pixels).
+    // Allow a little clearance between that label and the sides of each sector.
+    static labelFits(share) {
+        return share >= Math.asin(22 / 90) / Math.PI;
+    }
+
+    static percentLabel(share) {
+        const percent = share * 100;
+        return percent > 0 && percent < 0.05 ? '<0,1%' : percent.toFixed(1).replace('.', ',') + '%';
+    }
+
     constructor(canvas, onSelect) {
         this.canvas = canvas;
         this.onSelect = onSelect;
@@ -28,8 +39,9 @@ class BudgetChart {
             next.path.arc(150, 150, 111, angle, end);
             next.path.arc(150, 150, 69, end, angle, true);
             next.path.closePath();
-            const percent = total > 0 ? item.amount / total * 100 : 0;
-            const label = percent.toFixed(1).replace('.', ',') + '%';
+            const share = total > 0 ? item.amount / total : 0;
+            next.labelFits = BudgetChart.labelFits(share);
+            const label = BudgetChart.percentLabel(share);
             const dpr = window.devicePixelRatio || 1;
             next.labelKey = JSON.stringify([item.icon, label, dpr]);
             next.label = previous?.labelKey === next.labelKey ? previous.label : this.makeLabel(item.icon, label, dpr);
@@ -64,7 +76,7 @@ class BudgetChart {
         ctx.font = '24px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
         ctx.fillText(icon, 32, 22, 32);
         ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.fillText(percent, 32, 46, 44);
+        ctx.fillText(percent, 32, 45, 40);
         return image;
     }
 
@@ -111,11 +123,10 @@ class BudgetChart {
                 ctx.arc(g.x, g.y, 32 * item.focus, 0, Math.PI * 2);
                 ctx.fill();
             }
-            const fits = (item.end - item.start) * g.radius >= 56;
-            const labelOpacity = fits ? 1 : item.focus;
+            const labelOpacity = item.labelFits ? 1 : item.focus;
             if (labelOpacity <= 0) return;
             ctx.globalAlpha = labelOpacity * (item.opacity / 0.92);
-            const size = 48 + 16 * item.focus;
+            const size = 46 + 18 * item.focus;
             // No emoji rasterization, font resizing or blurred text on animation frames.
             ctx.drawImage(item.label, g.x - size / 2, g.y - size / 2, size, size);
         });

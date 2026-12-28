@@ -175,7 +175,6 @@ const periodLabel = document.getElementById('analytics-period-label');
 const periodText = document.getElementById('analytics-period-text');
 const monthSteps = document.querySelectorAll('[data-month-step]');
 const dateLabel = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
-const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' });
 const monthName = new Intl.DateTimeFormat('ru-RU', { month: 'long' });
 const periodStorageKey = 'budgetAnalyticsPeriod';
 const rememberedPeriods = {};
@@ -1110,7 +1109,7 @@ function updatePeriodLabel(start, end) {
         button.disabled = !FinanceData.validDate(localDateString(next));
     }
     let label = dateLabel.format(firstDay);
-    if (kind === 'month') label = monthLabel.format(firstDay);
+    if (kind === 'month') label = monthName.format(firstDay) + ' ' + firstDay.getFullYear();
     else if (kind === 'year') label = start.slice(0, 4) + ' год';
     else if (start !== end) label += ' — ' + dateLabel.format(dateFromString(end));
     if (periodText.textContent !== label) periodText.textContent = label;
@@ -1131,21 +1130,47 @@ function updateAnalytics() {
     updatePeriodLabel(start, end);
     const catFilterEl = document.getElementById('analytics-cat-filter');
     const sortEl = document.getElementById('analytics-sort');
+    const otherButton = document.getElementById('analytics-chart-other');
+    const typeCats = categories[analyticsType] || [];
+    const included = transactions.filter(t => t.type === analyticsType && isIncludedInAnalytics(t));
+    const periodTxs = included.filter(t => t.date >= start && t.date <= end);
+
+    const catSums = new Map();
+    for (const tx of periodTxs) catSums.set(tx.categoryId, (catSums.get(tx.categoryId) ?? 0) + cents(tx.amount));
+    const total = [...catSums.values()].reduce((sum, amount) => sum + amount, 0);
+    const totalSum = total / 100;
+    const chartData = [...catSums].map(([id, amount]) => {
+        const cat = typeCats.find(c => c.id === id) || { name: 'Удалено', icon: '❓', color: '#8E8E93', id };
+        return { ...cat, amount: amount / 100 };
+    }).sort((a, b) => b.amount - a.amount);
+    const primary = chartData.filter(item => BudgetChart.labelFits(catSums.get(item.id) / total));
+    const grouped = chartData.slice(primary.length);
 
     const oldCatVal = catFilterEl.value;
+    const wasOther = catFilterEl.selectedOptions[0]?.dataset.group === 'other';
     catFilterEl.replaceChildren(new Option('Все категории', 'all'));
-    const filterCats = [...(categories[analyticsType] || [])];
+    const filterCats = [...typeCats];
     const knownIds = new Set(filterCats.map(c => c.id));
-    transactions.filter(t => t.type === analyticsType && isIncludedInAnalytics(t)).forEach(t => {
+    included.forEach(t => {
         if (!knownIds.has(t.categoryId)) {
             knownIds.add(t.categoryId);
             filterCats.push({ id: t.categoryId, name: 'Удалённая категория', icon: '❓' });
         }
     });
     filterCats.forEach(c => catFilterEl.add(new Option(`${c.icon} ${c.name}`, c.id)));
-    catFilterEl.value = [...catFilterEl.options].some(o => o.value === oldCatVal) ? oldCatVal : 'all';
+    let otherId = 'chart-other';
+    while (knownIds.has(otherId)) otherId += '-';
+    if (grouped.length) {
+        const option = new Option('Другое', otherId);
+        option.dataset.group = 'other';
+        catFilterEl.add(option);
+    }
+    if (wasOther) catFilterEl.value = grouped.length ? otherId : 'all';
+    else catFilterEl.value = knownIds.has(oldCatVal) ? oldCatVal : 'all';
 
-    const isSingleCat = catFilterEl.value !== 'all';
+    const catFilterVal = catFilterEl.value;
+    const isOther = grouped.length > 0 && catFilterVal === otherId;
+    const isSingleCat = catFilterVal !== 'all' && !isOther;
 
     if (lastIsSingleCat !== isSingleCat) {
         const oldSort = sortEl.value;
@@ -1159,26 +1184,18 @@ function updateAnalytics() {
         lastIsSingleCat = isSingleCat;
     }
 
-    const catFilterVal = catFilterEl.value;
     const sortVal = sortEl.value;
 
-    const periodTxs = transactions.filter(t => t.type === analyticsType && isIncludedInAnalytics(t) && t.date >= start && t.date <= end);
-    
-    // Считаем все данные для правильной отрисовки общей диаграммы
-    let catSums = Object.create(null);
-    periodTxs.forEach(t => {
-        catSums[t.categoryId] = (catSums[t.categoryId] || 0) + cents(t.amount);
-    });
-    let totalSum = Object.values(catSums).reduce((a, b) => a + b, 0) / 100;
-
-    const typeCats = categories[analyticsType] || [];
     const getCatName = (id) => {
         const c = typeCats.find(c => c.id === id);
         return c ? c.name : 'Удалено';
     };
 
-    // Статистика меняется в зависимости от того, выбрана ли конкретная категория
     let statsTxs = isSingleCat ? periodTxs.filter(t => t.categoryId === catFilterVal) : periodTxs;
+    if (isOther) {
+        const groupedIds = new Set(grouped.map(item => item.id));
+        statsTxs = periodTxs.filter(t => groupedIds.has(t.categoryId));
+    }
     let sMaxTx = null;
     let sMinTx = null;
     let sFreqCounts = Object.create(null);
@@ -1206,24 +1223,32 @@ function updateAnalytics() {
     document.getElementById('stat-freq').innerText = mostFreqCatId !== null ? getCatName(mostFreqCatId) : '-';
     document.getElementById('stat-freq-count').innerText = maxFreq > 0 ? `${maxFreq} ${getTxWord(maxFreq)}` : '';
 
-    // Данные для графика (всегда передаем все категории)
-    let chartData = Object.entries(catSums).map(([id, amount]) => {
-        const cat = typeCats.find(c => c.id === id) || { name: 'Удалено', icon: '❓', color: '#8E8E93', id: id };
-        return { ...cat, amount: amount / 100 };
-    });
-    
-    drawDoughnutChart(chartData, totalSum, catFilterVal);
+    // Reveal an individual small category when it is selected in the list or filter.
+    const selectedSmall = grouped.find(item => isSingleCat && item.id === catFilterVal);
+    const sectors = [...primary];
+    if (selectedSmall) sectors.push(selectedSmall);
+    const otherTotal = grouped.reduce((sum, item) => item === selectedSmall ? sum : sum + catSums.get(item.id), 0);
+    if (otherTotal) {
+        sectors.push({ id: otherId, name: 'Другое', icon: '🗂️', color: '#a4a4ad', amount: otherTotal / 100 });
+        const label = BudgetChart.percentLabel(otherTotal / total);
+        otherButton.textContent = `Другое · ${label} · ${money(otherTotal / 100)} ₽`;
+    }
+    otherButton.hidden = !otherTotal;
+    otherButton.setAttribute('aria-pressed', String(isOther));
+    otherButton.onclick = () => selectChartCategory(otherId);
+    chart.update(sectors, totalSum, catFilterVal);
 
     const listEl = document.getElementById('analytics-categories-list');
     listEl.innerHTML = '';
 
     if (!isSingleCat) {
-        chartData.sort((a, b) => sortVal === 'asc' ? a.amount - b.amount : b.amount - a.amount);
+        const detailData = [...(isOther ? grouped : chartData)];
+        if (sortVal === 'asc') detailData.sort((a, b) => a.amount - b.amount);
         
-        chartData.forEach(item => {
+        detailData.forEach(item => {
             const li = document.createElement('li');
             const styles = getStyleForColor(item.color);
-            const pct = totalSum > 0 ? (item.amount / totalSum) * 100 : 0;
+            const label = BudgetChart.percentLabel(catSums.get(item.id) / total);
             
             li.onclick = () => {
                 catFilterEl.value = item.id;
@@ -1239,7 +1264,7 @@ function updateAnalytics() {
                         <span>${escapeHTML(item.name)}</span>
                         <span style="color: #000;">${money(item.amount)} ₽</span>
                     </div>
-                    <div class="tx-details">Доля: ${pct.toFixed(1).replace('.', ',')}%</div>
+                    <div class="tx-details">Доля: ${escapeHTML(label)}</div>
                 </div>
             `;
             listEl.appendChild(li);
@@ -1288,12 +1313,12 @@ function updateAnalytics() {
     }
 }
 
-const chart = new BudgetChart(document.getElementById('analytics-chart'), id => {
+function selectChartCategory(id) {
     const filter = document.getElementById('analytics-cat-filter');
     filter.value = filter.value === id ? 'all' : id;
     updateAnalytics();
-});
-function drawDoughnutChart(data, total, selectedId = 'all') { chart.update(data, total, selectedId); }
+}
+const chart = new BudgetChart(document.getElementById('analytics-chart'), selectChartCategory);
 
 const editModal = document.getElementById('edit-modal');
 const editCategorySelect = document.getElementById('edit-category-select');
