@@ -1,6 +1,7 @@
 // Wishlist categories and purchases never affect account balances or transaction categories.
 window.WishlistUI = (() => {
     const $ = id => document.getElementById(id);
+    const scrollArea = $('app-container');
     const groups = [
         ['wish', '<path d="m16 4 3.7 7.5 8.3 1.2-6 5.8 1.4 8.3L16 22.9l-7.4 3.9 1.4-8.3-6-5.8 8.3-1.2Z"/>', 'Хотелки', 'Сохраните то, что вам понравилось.'],
         ['candidate', '<circle cx="13.5" cy="13.5" r="8.5"/><path d="m20 20 7 7"/>', 'Кандидаты', 'Варианты, к которым стоит присмотреться.'],
@@ -46,18 +47,18 @@ window.WishlistUI = (() => {
         if (!state?.active) return;
         const dt = Math.min(32, now - (state.lastFrame ?? now));
         state.lastFrame = now;
-        const bottom = document.querySelector('.bottom-nav').getBoundingClientRect().top;
+        const bottom = scrollArea.getBoundingClientRect().bottom;
         const edge = 75;
         const velocity = state.y < edge ? -Math.min(1, (edge - state.y) / edge)
             : state.y > bottom - edge ? Math.min(1, (state.y - bottom + edge) / edge) : 0;
-        if (velocity) window.scrollBy(0, velocity * dt * 0.65);
+        if (velocity) scrollArea.scrollBy(0, velocity * dt * 0.65);
         const left = Math.max(12, Math.min(innerWidth - state.width - 12, state.x - state.offsetX));
         state.ghost.style.transform = `translate3d(${left}px, ${state.y - state.offsetY}px, 0) scale(1.025)`;
         updateDragTarget(state);
         state.frame = requestAnimationFrame(dragFrame);
     }
     function updateDragTarget(state) {
-        const bottom = document.querySelector('.bottom-nav').getBoundingClientRect().top;
+        const bottom = scrollArea.getBoundingClientRect().bottom;
         const hit = document.elementFromPoint(state.x, Math.max(0, Math.min(bottom - 1, state.y)));
         const group = state.y >= 0 && state.y < bottom ? hit?.closest('#wish-groups .wish-group') : null;
         const target = group?.dataset.status !== state.status ? group : null;
