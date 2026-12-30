@@ -8,7 +8,15 @@ const FinanceData = (() => {
     let loadError = '';
     let rawRecovery = {};
     const cents = value => Math.round(value * 100);
-    const format = value => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value);
+    const moneyFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+    const format = value => moneyFormat.format(value);
+    function formatCents(amount) {
+        const absolute = Math.abs(amount);
+        const kopecks = absolute % 100;
+        const rubles = moneyFormat.format((absolute - kopecks) / 100);
+        const fraction = String(kopecks).padStart(2, '0').replace(/0$/, '');
+        return (amount < 0 ? '-' : '') + rubles + (kopecks ? ',' + fraction : '');
+    }
     const id = prefix => prefix + '_' + (globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2));
     const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
     function requireValue(ok, message) { if (!ok) throw new Error(message); }
@@ -169,6 +177,6 @@ const FinanceData = (() => {
         loadError = '';
         return normalized;
     }
-    return { load, save, normalize, cents, format, parseMoney, validDate, color, id,
+    return { load, save, normalize, cents, format, formatCents, parseMoney, validDate, color, id,
         get error() { return loadError; }, get recovery() { return { recoveryOnly: true, rawStorage: rawRecovery }; } };
 })();

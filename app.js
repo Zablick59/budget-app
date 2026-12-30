@@ -810,7 +810,7 @@ function editBalance(id) {
     const acc = accounts.find(a => a.id === id);
     if (!acc || balanceDialog.open) return;
     editingBalanceId = id;
-    const formattedBalance = money(calculateBalances()[id]);
+    const formattedBalance = FinanceData.formatCents(calculateBalanceCents()[id]);
     document.getElementById('balance-account-name').textContent = acc.name;
     document.getElementById('balance-current').textContent = formattedBalance + ' ₽';
     balanceInput.value = formattedBalance;
@@ -839,8 +839,8 @@ document.getElementById('balance-form').addEventListener('submit', event => {
         balanceInput.focus();
         return;
     }
-    const currentBalance = calculateBalances()[acc.id];
-    const baseBalance = (cents(acc.baseBalance) + cents(value) - cents(currentBalance)) / 100;
+    const currentBalance = calculateBalanceCents()[acc.id];
+    const baseBalance = (cents(acc.baseBalance) + cents(value) - currentBalance) / 100;
     if (!persistChanges({ accounts: accounts.map(a => a.id === acc.id ? { ...a, baseBalance } : a) }, false, showBalanceError)) return;
     balanceDialog.close();
     updateUI();
@@ -852,7 +852,7 @@ window.toggleVisibility = function(id, event) {
     updateUI();
 };
 
-function calculateBalances() {
+function calculateBalanceCents() {
     let balances = Object.create(null);
     accounts.forEach(a => balances[a.id] = cents(a.baseBalance));
     transactions.forEach(tx => {
@@ -863,14 +863,13 @@ function calculateBalances() {
             if (balances[tx.to] !== undefined) balances[tx.to] += cents(tx.amount);
         }
     });
-    for (const id of Object.keys(balances)) balances[id] /= 100;
     return balances;
 }
 
 function renderAccountsList() {
     const container = document.getElementById('accounts-list');
     container.innerHTML = '';
-    const balances = calculateBalances();
+    const balances = calculateBalanceCents();
     if (!accounts.length) {
         const hint = document.createElement('p');
         hint.className = 'accounts-empty';
@@ -880,7 +879,7 @@ function renderAccountsList() {
     form.querySelector('[type="submit"]').disabled = accounts.length === 0;
     
     accounts.forEach(acc => {
-        const bal = balances[acc.id];
+        const balance = FinanceData.formatCents(balances[acc.id]);
         const isVisible = visibility[acc.id] !== false; 
         
         const accDiv = document.createElement('div');
@@ -893,7 +892,7 @@ function renderAccountsList() {
                     ${isVisible ? eyeOpenSVG : eyeClosedSVG}
                 </div>
                 <button type="button" class="account-balance-btn" data-action="balance" aria-haspopup="dialog" aria-controls="balance-dialog">
-                    <span class="amount ${isVisible ? '' : 'blur-text'}">${money(bal)}</span>
+                    <span class="amount ${isVisible ? '' : 'blur-text'}">${balance}</span>
                     <span class="currency">₽</span>
                 </button>
             </div>
@@ -902,7 +901,7 @@ function renderAccountsList() {
         accDiv.querySelector('[data-action="visibility"]').onclick = event => toggleVisibility(acc.id, event);
         const balanceButton = accDiv.querySelector('[data-action="balance"]');
         balanceButton.dataset.accountId = acc.id;
-        balanceButton.setAttribute('aria-label', `Изменить баланс счёта «${acc.name}»${isVisible ? `, ${money(bal)} ₽` : ''}`);
+        balanceButton.setAttribute('aria-label', `Изменить баланс счёта «${acc.name}»${isVisible ? `, ${balance} ₽` : ''}`);
         balanceButton.onclick = () => editBalance(acc.id);
         container.appendChild(accDiv);
     });
