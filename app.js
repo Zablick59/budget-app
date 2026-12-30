@@ -1457,36 +1457,18 @@ document.getElementById('save-edit-btn').addEventListener('click', () => {
     updateUI();
 });
 
-document.getElementById('download-backup-btn').addEventListener('click', async () => {
-    const backupData = { ...(FinanceData.error ? FinanceData.recovery : { schemaVersion: 2, ...currentData() }), exportDate: new Date().toISOString() };
-    const jsonString = JSON.stringify(backupData, null, 2);
-    const d = new Date();
-    const fileName = `budget_backup_${d.getFullYear()}-${(d.getMonth()+1).toString().padStart(2, '0')}-${d.getDate().toString().padStart(2, '0')}.json`;
-    
-    if (navigator.share && navigator.canShare) {
-        try {
-            const file = new File([jsonString], fileName, { type: 'application/json' });
-            if (navigator.canShare({ files: [file] })) {
-                await navigator.share({
-                    files: [file],
-                    title: 'Резервная копия',
-                    text: 'Мой Бюджет - Резервная копия данных'
-                });
-                return;
-            }
-        } catch (e) {
-            if (e.name === 'AbortError') return;
-        }
-    }
-    
-    const blob = new Blob([jsonString], { type: 'application/json' });
+document.getElementById('download-backup-btn').addEventListener('click', () => {
+    const now = new Date();
+    const data = FinanceData.error ? FinanceData.recovery : { schemaVersion: 2, ...currentData() };
+    const backup = { ...data, exportDate: now.toISOString() };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const dlAnchorElem = document.createElement('a');
-    dlAnchorElem.setAttribute("href", url);
-    dlAnchorElem.setAttribute("download", fileName);
-    document.body.appendChild(dlAnchorElem);
-    dlAnchorElem.click();
-    document.body.removeChild(dlAnchorElem);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `budget_backup_${localDateString(now)}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
