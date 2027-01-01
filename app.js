@@ -145,15 +145,22 @@ const periodTo = document.getElementById('analytics-date-to');
 const periodError = document.getElementById('analytics-period-error');
 const periodLabel = document.getElementById('analytics-period-label');
 const periodText = document.getElementById('analytics-period-text');
-const monthSteps = document.querySelectorAll('[data-month-step]');
-const dateLabel = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+const periodDetail = document.getElementById('analytics-period-detail');
+const periodSteps = document.querySelectorAll('[data-period-step]');
+const periodStepLabels = {
+    day: ['Предыдущий день', 'Следующий день'],
+    week: ['Предыдущая неделя', 'Следующая неделя'],
+    month: ['Предыдущий месяц', 'Следующий месяц'],
+    year: ['Предыдущий год', 'Следующий год']
+};
+const dayLabel = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
 const monthName = new Intl.DateTimeFormat('ru-RU', { month: 'long' });
 const periodStorageKey = 'budgetAnalyticsPeriod';
 const rememberedPeriods = {};
 let analyticsPeriod = { kind: 'month' };
 try {
     const saved = JSON.parse(localStorage.getItem(periodStorageKey));
-    for (const kind of ['month', 'year', 'custom']) {
+    for (const kind of ['day', 'week', 'month', 'year', 'custom']) {
         const range = saved?.ranges?.[kind];
         if (FinanceData.validDate(range?.start) && FinanceData.validDate(range?.end) && range.start <= range.end) {
             rememberedPeriods[kind] = { start: range.start, end: range.end };
@@ -214,12 +221,20 @@ function calendarPeriodRange(year, month) {
     };
 }
 
-for (const button of monthSteps) {
+function shiftedAnalyticsRange(kind, start, step) {
+    const date = dateFromString(start);
+    if (kind === 'month') date.setMonth(date.getMonth() + step, 1);
+    else if (kind === 'year') date.setFullYear(date.getFullYear() + step, 0, 1);
+    else date.setDate(date.getDate() + step * (kind === 'week' ? 7 : 1));
+    return analyticsRangeForDate(kind, date);
+}
+
+for (const button of periodSteps) {
     button.addEventListener('click', () => {
-        if (analyticsPeriod.kind !== 'month') return;
-        const month = dateFromString(analyticsDateRange().start);
-        const range = calendarPeriodRange(month.getFullYear(), month.getMonth() + Number(button.dataset.monthStep));
-        if (FinanceData.validDate(range.start)) selectAnalyticsPeriod('month', range);
+        const { kind } = analyticsPeriod;
+        if (kind === 'custom') return;
+        const range = shiftedAnalyticsRange(kind, analyticsDateRange().start, Number(button.dataset.periodStep));
+        if (FinanceData.validDate(range.start) && FinanceData.validDate(range.end)) selectAnalyticsPeriod(kind, range);
     });
 }
 
@@ -252,7 +267,7 @@ function availableAnalyticsYears() {
     return [...years].sort((a, b) => b - a);
 }
 
-function openPeriodDialog(kind, initialYear) {
+function openPeriodDialog(kind) {
     if (periodDialog.open) return;
     const custom = kind === 'custom';
     periodTitle.textContent = { custom: 'Диапазон дат', month: 'Выбрать месяц', year: 'Выбрать год' }[kind];
@@ -271,7 +286,7 @@ function openPeriodDialog(kind, initialYear) {
         periodCurrent.textContent = kind === 'month' ? 'Этот месяц' : 'Этот год';
         periodCurrent.onclick = () => selectCurrentPeriod(kind);
         const { start } = analyticsDateRange({ kind, ...rememberedPeriods[kind] });
-        const year = initialYear ?? Number(start.slice(0, 4));
+        const year = Number(start.slice(0, 4));
         if (kind === 'month') {
             periodYear.replaceChildren(...availableAnalyticsYears().map(value => new Option(value, value)));
             periodYear.value = year;
@@ -288,7 +303,7 @@ analyticsCalendar.addEventListener('click', () => openPeriodDialog('custom'));
 periodLabel.addEventListener('click', () => {
     const kind = analyticsPeriod.kind;
     if (kind === 'month' || kind === 'year') {
-        openPeriodDialog('month', Number(analyticsDateRange().start.slice(0, 4)));
+        openPeriodDialog(kind);
     } else {
         openPeriodDialog('custom');
     }
@@ -565,6 +580,7 @@ document.getElementById('save-account-btn').addEventListener('click', () => {
 
 const categoryModal = document.getElementById('category-modal');
 const categoryPicker = document.getElementById('category-picker-modal');
+const deleteCategoryButton = document.getElementById('delete-cat-btn');
 let categoryPickerTarget = null;
 let categoryPickerType = 'expense';
 let categoryEditor = null;
@@ -595,12 +611,11 @@ function renderCategoryPicker() {
     list.replaceChildren();
     document.getElementById('category-picker-title').textContent = categoryPickerType === 'income' ? 'Категории доходов' : 'Категории расходов';
     for (const cat of categories[categoryPickerType] || []) {
-        const row = document.createElement('div');
-        row.className = 'category-picker-row';
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.className = 'category-choice';
         choose.dataset.categoryId = cat.id;
+        choose.setAttribute('aria-keyshortcuts', 'F2');
         choose.setAttribute('aria-pressed', String(categoryPickerTarget.value === cat.id));
         const icon = document.createElement('span');
         icon.className = 'cat-icon';
@@ -612,32 +627,11 @@ function renderCategoryPicker() {
         name.className = 'category-choice-name';
         name.textContent = cat.name;
         choose.append(icon, name);
-        const edit = document.createElement('button');
-        edit.type = 'button';
-        edit.className = 'category-edit-btn';
-        edit.textContent = '✎';
-        edit.setAttribute('aria-label', `Редактировать категорию «${cat.name}»`);
-        edit.onclick = () => openCategoryEditor(categoryPickerType, cat.id, true);
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'category-delete-btn';
-        remove.setAttribute('aria-label', `Удалить категорию «${cat.name}»`);
-        remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
-        remove.onclick = () => {
-            if (!confirm(`Удалить категорию «${cat.name}»? Операции останутся в истории.`)) return;
-            if (!persistChanges({ categories: { ...categories, [categoryPickerType]: categories[categoryPickerType].filter(c => c.id !== cat.id) } })) return;
-            const previous = editCategorySelect.value;
-            renderCategories(categorySelect, currentType);
-            const editingTransaction = transactions.find(tx => tx.id === editingTxId);
-            if (editingTransaction && editModal.style.display === 'flex') {
-                renderCategories(editCategorySelect, editingTransaction.type);
-                selectHistoricalValue(editCategorySelect, previous, 'Удалённая категория');
-            }
-            syncCategoryButtons();
-            updateUI();
-            renderCategoryPicker();
-            (list.querySelector('button') || document.getElementById('picker-add-category')).focus();
-        };
+        choose.addEventListener('keydown', event => {
+            if (event.key !== 'F2') return;
+            event.preventDefault();
+            openCategoryEditor(categoryPickerType, cat.id, true);
+        });
         let timer = null, held = false, start = null;
         const cancelHold = () => { clearTimeout(timer); timer = null; };
         choose.addEventListener('pointerdown', e => {
@@ -662,8 +656,7 @@ function renderCategoryPicker() {
             syncCategoryButtons();
             closeCategoryPicker();
         };
-        row.append(choose, edit, remove);
-        list.appendChild(row);
+        list.appendChild(choose);
     }
     if (!list.children.length) {
         const empty = document.createElement('p');
@@ -695,6 +688,7 @@ function openCategoryEditor(type, id = null, fromPicker = false) {
     categoryPicker.style.display = 'none';
     document.getElementById('category-modal-title').textContent = cat ? 'Редактировать категорию' : 'Новая категория';
     document.getElementById('save-cat-btn').textContent = cat ? 'Сохранить' : 'Создать';
+    deleteCategoryButton.hidden = !cat;
     newCatIconInput.value = cat?.icon || '';
     document.getElementById('new-cat-name').value = cat?.name || '';
     catPreviewIcon.textContent = cat?.icon || '📌';
@@ -741,6 +735,29 @@ document.addEventListener('keydown', e => {
     }
 });
 
+function refreshCategorySelections() {
+    renderCategories(categorySelect, currentType);
+    const editingTransaction = transactions.find(tx => tx.id === editingTxId);
+    if (editingTransaction && editModal.style.display === 'flex') {
+        const select = editCategorySelect;
+        const previous = select.value;
+        renderCategories(select, editingTransaction.type);
+        selectHistoricalValue(select, previous, 'Удалённая категория');
+    }
+}
+
+deleteCategoryButton.addEventListener('click', () => {
+    if (!categoryEditor?.id) return;
+    const { type, id } = categoryEditor;
+    const cat = categories[type].find(item => item.id === id);
+    if (!cat || !confirm(`Удалить категорию «${cat.name}»? Операции останутся в истории.`)) return;
+    if (!persistChanges({ categories: { ...categories, [type]: categories[type].filter(item => item.id !== id) } })) return;
+    refreshCategorySelections();
+    syncCategoryButtons();
+    updateUI();
+    closeCategoryEditor();
+});
+
 document.getElementById('save-cat-btn').addEventListener('click', () => {
     if (!categoryEditor) return;
     const { type, id, fromPicker } = categoryEditor;
@@ -753,14 +770,7 @@ document.getElementById('save-cat-btn').addEventListener('click', () => {
         categories: { ...categories, [type]: updated },
         recentColors: [selectedColor, ...recentColors.filter(c => c !== selectedColor)].slice(0, 5)
     })) return;
-    renderCategories(categorySelect, currentType);
-    const editingTransaction = transactions.find(tx => tx.id === editingTxId);
-    if (editingTransaction && document.getElementById('edit-modal').style.display === 'flex') {
-        const select = document.getElementById('edit-category-select');
-        const previous = select.value;
-        renderCategories(select, editingTransaction.type);
-        selectHistoricalValue(select, previous, 'Удалённая категория');
-    }
+    refreshCategorySelections();
     if (!id) (fromPicker ? categoryPickerTarget : categorySelect).value = category.id;
     syncCategoryButtons();
     renderRecentColors();
@@ -1091,15 +1101,16 @@ function renderHistory() {
 }
 
 function analyticsDateRange(period = analyticsPeriod) {
-    if (period.start) return period;
-    const today = new Date();
-    const { kind } = period;
-    if (kind === 'month') return calendarPeriodRange(today.getFullYear(), today.getMonth());
-    if (kind === 'year') return calendarPeriodRange(today.getFullYear());
-    const start = new Date(today);
-    const end = new Date(today);
+    return period.start ? period : analyticsRangeForDate(period.kind, new Date());
+}
+
+function analyticsRangeForDate(kind, date) {
+    if (kind === 'month') return calendarPeriodRange(date.getFullYear(), date.getMonth());
+    if (kind === 'year') return calendarPeriodRange(date.getFullYear());
+    const start = new Date(date);
+    const end = new Date(date);
     if (kind === 'week') {
-        start.setDate(today.getDate() - (today.getDay() || 7) + 1);
+        start.setDate(date.getDate() - (date.getDay() || 7) + 1);
         end.setTime(start.getTime());
         end.setDate(start.getDate() + 6);
     }
@@ -1115,16 +1126,30 @@ function updatePeriodLabel(start, end) {
         button.setAttribute('aria-pressed', String(active));
     }
     const firstDay = dateFromString(start);
-    for (const button of monthSteps) {
-        button.hidden = kind !== 'month';
-        const next = new Date(firstDay.getFullYear(), firstDay.getMonth() + Number(button.dataset.monthStep), 1);
-        button.disabled = !FinanceData.validDate(localDateString(next));
+    for (const button of periodSteps) {
+        button.hidden = kind === 'custom';
+        if (button.hidden) continue;
+        const step = Number(button.dataset.periodStep);
+        const next = shiftedAnalyticsRange(kind, start, step);
+        button.setAttribute('aria-label', periodStepLabels[kind][step > 0 ? 1 : 0]);
+        button.disabled = !FinanceData.validDate(next.start) || !FinanceData.validDate(next.end);
     }
-    let label = dateLabel.format(firstDay);
-    if (kind === 'month') label = monthName.format(firstDay) + ' ' + firstDay.getFullYear();
-    else if (kind === 'year') label = start.slice(0, 4) + ' год';
-    else if (start !== end) label += ' — ' + dateLabel.format(dateFromString(end));
+    const rangeLabel = date => dayLabel.format(date) + ' ' + date.getFullYear();
+    const isRange = kind === 'week' || (kind === 'custom' && start !== end);
+    let label = dayLabel.format(firstDay);
+    let detail = start.slice(0, 4);
+    if (kind === 'month') label = monthName.format(firstDay);
+    else if (kind === 'year') {
+        label = detail;
+        detail = '';
+    } else if (isRange) {
+        label = rangeLabel(firstDay);
+        detail = '— ' + rangeLabel(dateFromString(end));
+    }
+    periodLabel.classList.toggle('analytics-range-label', isRange);
     if (periodText.textContent !== label) periodText.textContent = label;
+    if (periodDetail.textContent !== detail) periodDetail.textContent = detail;
+    periodDetail.hidden = !detail;
     updateSliders();
 }
 
@@ -1387,14 +1412,6 @@ function selectHistoricalValue(select, value, label) {
     if (![...select.options].some(o => o.value === value)) select.add(new Option(label, value));
     select.value = value;
 }
-function updateEditAnalyticsHint() {
-    const account = accounts.find(a => a.id === document.getElementById('edit-from-account').value);
-    document.getElementById('edit-analytics-hint').textContent = account?.includeInAnalytics === false
-        ? 'Этот счёт исключён из аналитики. Операция не попадёт в статистику, пока учёт счёта выключен.'
-        : 'Отключение не меняет баланс счёта и запись в истории.';
-}
-document.getElementById('edit-from-account').addEventListener('change', updateEditAnalyticsHint);
-
 function openEditModal(id) {
     const tx = transactions.find(t => t.id === id);
     if (!tx) return;
@@ -1409,7 +1426,6 @@ function openEditModal(id) {
     document.getElementById('edit-comment').value = tx.comment || '';
     document.getElementById('edit-analytics').checked = tx.includeInAnalytics !== false;
     document.getElementById('edit-analytics-wrap').hidden = tx.type === 'transfer';
-    updateEditAnalyticsHint();
 
     if (tx.type === 'transfer') {
         document.getElementById('edit-category-wrap').style.display = 'none';

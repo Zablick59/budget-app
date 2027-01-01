@@ -543,7 +543,7 @@ input[type="text"], input[type="number"], input[type="date"], select {
     gap: 4px;
     margin-top: 8px;
 }
-.analytics-month-nav {
+.analytics-period-nav {
     grid-column: 2;
     justify-self: center;
     display: flex;
@@ -551,7 +551,7 @@ input[type="text"], input[type="number"], input[type="date"], select {
     min-width: 0;
     max-width: 100%;
 }
-.analytics-month-step {
+.analytics-period-step {
     display: grid;
     place-items: center;
     flex: 0 0 44px;
@@ -562,7 +562,7 @@ input[type="text"], input[type="number"], input[type="date"], select {
     color: #636366;
     cursor: pointer;
 }
-.analytics-month-step::before {
+.analytics-period-step::before {
     content: '';
     width: 7px;
     height: 7px;
@@ -570,10 +570,10 @@ input[type="text"], input[type="number"], input[type="date"], select {
     border-width: 0 1.8px 1.8px 0;
     transform: rotate(-45deg);
 }
-.analytics-month-step[data-month-step="-1"]::before { transform: rotate(135deg); }
-.analytics-month-step:active { background: #e5e5ea; }
-.analytics-month-step:disabled { opacity: .4; cursor: default; }
-.analytics-month-nav:has(.analytics-month-step:not([hidden])) .analytics-period-label {
+.analytics-period-step[data-period-step="-1"]::before { transform: rotate(135deg); }
+.analytics-period-step:active { background: #e5e5ea; }
+.analytics-period-step:disabled { opacity: .4; cursor: default; }
+.analytics-period-nav:has(.analytics-period-step:not([hidden])) .analytics-period-label {
     width: 148px;
 }
 .analytics-period-label {
@@ -588,7 +588,10 @@ input[type="text"], input[type="number"], input[type="date"], select {
     text-align: center;
     cursor: pointer;
 }
-.analytics-period-label::first-letter { text-transform: uppercase; }
+.analytics-period-lines > span { display: block; line-height: 1.25; white-space: nowrap; }
+#analytics-period-text::first-letter { text-transform: uppercase; }
+#analytics-period-detail { margin-top: 2px; color: #777780; font-size: 12px; }
+.analytics-range-label, .analytics-range-label #analytics-period-detail { font-size: clamp(11px, 3.25vw, 13px); }
 #analytics-calendar {
     grid-column: 3;
     display: grid;
@@ -598,7 +601,7 @@ input[type="text"], input[type="number"], input[type="date"], select {
     color: #434348;
 }
 @media (max-width: 360px) {
-    .analytics-month-step { flex-basis: 34px; }
+    .analytics-period-step { flex-basis: 34px; }
 }
 #analytics-calendar svg {
     width: 21px;
@@ -957,12 +960,12 @@ input, select, .form-group, .modal-flex-row > *, .tx-info, .stat-card {
 #category-modal { z-index: 120; }
 .category-picker-hint { color: #6b6b73; font-size: 13px; line-height: 1.5; margin-bottom: 14px; }
 .category-picker-list { max-height: 50dvh; overflow-y: auto; overscroll-behavior: contain; }
-.category-picker-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .category-choice {
     display: flex;
     align-items: center;
     gap: 12px;
-    flex: 1;
+    width: 100%;
+    margin-bottom: 6px;
     min-width: 0;
     min-height: 56px;
     padding: 8px;
@@ -980,20 +983,7 @@ input, select, .form-group, .modal-flex-row > *, .tx-info, .stat-card {
 }
 .category-choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .category-choice-name { overflow-wrap: anywhere; }
-.category-edit-btn, .category-delete-btn {
-    flex: 0 0 44px;
-    height: 44px;
-    border: 0;
-    border-radius: 8px;
-    background: #f2f2f7;
-    color: var(--accent-text);
-    font-size: 25px;
-    cursor: pointer;
-}
-.category-delete-btn { color: #d92d3d; display: grid; place-items: center; padding: 0; }
-.category-delete-btn svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 360px) {
-    .category-picker-row { gap: 4px; }
     .category-choice { padding: 6px; gap: 6px; font-size: 15px; }
     .category-choice .cat-icon { width: 32px; height: 32px; }
 }
@@ -1003,10 +993,9 @@ input, select, .form-group, .modal-flex-row > *, .tx-info, .stat-card {
 .analytics-toggle input:checked { background: var(--accent); }
 .analytics-toggle input:checked::before { transform: translateX(18px); }
 .analytics-toggle input:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.analytics-toggle-hint { margin: 0 0 16px; color: #6b6b73; font-size: 12px; line-height: 1.5; }
-.account-delete-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 14px; padding: 10px 14px; border: 1px solid #d92d3d20; border-radius: 10px; background: #fff2f3; color: #d92d3d; font-size: 14px; font-weight: 600; cursor: pointer; }
-.account-delete-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.account-delete-btn:active { background: #ffe4e7; }
+.danger-action-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 14px; padding: 10px 14px; border: 1px solid #d92d3d20; border-radius: 10px; background: #fff2f3; color: #d92d3d; font-size: 14px; font-weight: 600; cursor: pointer; }
+.danger-action-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.danger-action-btn:active { background: #ffe4e7; }
 .accounts-empty { padding: 4px 0 18px; color: #6b6b73; font-size: 14px; line-height: 1.5; }
 #transaction-form button[type="submit"]:disabled { opacity: .45; cursor: default; }
 
