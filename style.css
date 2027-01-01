@@ -599,7 +599,7 @@ input[type="text"], input[type="number"], input[type="date"], select {
 .analytics-range-label, .analytics-range-label .analytics-period-detail { font-size: clamp(11px, 3.25vw, 13px); }
 .analytics-week-label .analytics-period-lines {
     display: grid;
-    grid-template-areas: "start dash end" "start-year . end-year";
+    grid-template-areas: "start dash end" "start-year dash end-year";
     grid-template-columns: minmax(0, max-content) auto minmax(0, max-content);
     justify-content: center;
     align-items: end;
@@ -608,7 +608,7 @@ input[type="text"], input[type="number"], input[type="date"], select {
 }
 .analytics-week-label #analytics-period-text { grid-area: start; white-space: normal; }
 .analytics-week-label #analytics-period-detail { grid-area: start-year; }
-#analytics-period-dash { grid-area: dash; }
+#analytics-period-dash { grid-area: dash; align-self: center; }
 #analytics-period-end-text { grid-area: end; white-space: normal; }
 #analytics-period-end-year { grid-area: end-year; }
 .analytics-week-label .analytics-period-detail { font-size: 11px; }
