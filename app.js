@@ -1261,9 +1261,10 @@ function updateAnalytics() {
     if (!analyticsOtherOpen && otherTotal) {
         sectors.push({ id: otherId, name: 'Другое', icon: '🗂️', color: '#a4a4ad', amount: otherTotal / 100 });
     }
-    otherButton.hidden = analyticsOtherOpen || !otherTotal;
+    otherButton.hidden = !otherTotal;
+    otherButton.setAttribute('aria-pressed', String(analyticsOtherOpen));
     otherButton.textContent = otherTotal ? `Другое · ${BudgetChart.percentLabel(otherTotal / total)} · ${money(otherTotal / 100)} ₽` : '';
-    otherButton.onclick = () => selectChartCategory(otherId);
+    otherButton.onclick = () => selectChartCategory(analyticsOtherOpen ? 'all' : otherId);
     chart.update(sectors, scopeTotal / 100, isSingleCat ? catFilterVal : 'all', {
         key: `${analyticsType}:${start}:${end}`,
         groupId: otherTotal ? otherId : null,
