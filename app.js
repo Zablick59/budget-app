@@ -95,7 +95,10 @@ window.switchView = function(view) {
     if (view === 'wishlist') window.WishlistUI?.render();
     
     setTimeout(updateSliders, 10);
-    if (view === 'analytics') updateAnalytics();
+    if (view === 'analytics') {
+        fitWeekLabel();
+        updateAnalytics();
+    }
 };
 
 document.getElementById('brand-home').addEventListener('click', event => {
@@ -144,6 +147,7 @@ const periodFrom = document.getElementById('analytics-date-from');
 const periodTo = document.getElementById('analytics-date-to');
 const periodError = document.getElementById('analytics-period-error');
 const periodLabel = document.getElementById('analytics-period-label');
+const periodLines = periodLabel.querySelector('.analytics-period-lines');
 const periodText = document.getElementById('analytics-period-text');
 const periodDetail = document.getElementById('analytics-period-detail');
 const periodDash = document.getElementById('analytics-period-dash');
@@ -1120,6 +1124,27 @@ function analyticsRangeForDate(kind, date) {
     return { start: localDateString(start), end: localDateString(end) };
 }
 
+function fitWeekLabel() {
+    const available = periodLines.clientWidth;
+    if (!periodLabel.classList.contains('analytics-week-label') || !available) return;
+    const probe = document.createElement('span');
+    probe.className = 'analytics-week-measure';
+    probe.setAttribute('aria-hidden', 'true');
+    const dates = Array.from({ length: 12 }, (_, i) => dayLabel.format(new Date(2028, i, 28)));
+    for (const text of [...dates, periodDash.textContent]) {
+        const sample = document.createElement('span');
+        sample.textContent = text;
+        probe.append(sample);
+    }
+    periodLines.append(probe);
+    const baseSize = parseFloat(getComputedStyle(probe).fontSize);
+    const gap = parseFloat(getComputedStyle(periodLines).columnGap);
+    // Fit the longest date in either column so stepping through weeks keeps a stable size.
+    const scale = (available - 2 * gap - 4) / (2 * probe.offsetWidth + probe.lastElementChild.offsetWidth);
+    probe.remove();
+    periodLines.style.setProperty('--week-label-size', `${baseSize * Math.min(1, scale)}px`);
+}
+
 function updatePeriodLabel(start, end) {
     const kind = analyticsPeriod.kind;
     analyticsCalendar.setAttribute('aria-pressed', String(kind === 'custom'));
@@ -1149,6 +1174,7 @@ function updatePeriodLabel(start, end) {
         label += ' ' + detail;
         detail = `— ${dayLabel.format(dateFromString(end))} ${end.slice(0, 4)}`;
     }
+    const wasWeek = periodLabel.classList.contains('analytics-week-label');
     periodLabel.classList.toggle('analytics-range-label', isCustomRange);
     periodLabel.classList.toggle('analytics-week-label', isWeek);
     if (periodText.textContent !== label) periodText.textContent = label;
@@ -1159,6 +1185,7 @@ function updatePeriodLabel(start, end) {
     if (periodEndText.textContent !== endText) periodEndText.textContent = endText;
     if (periodEndYear.textContent !== endYear) periodEndYear.textContent = endYear;
     periodDash.hidden = periodEndText.hidden = periodEndYear.hidden = !isWeek;
+    if (isWeek && !wasWeek) fitWeekLabel();
     updateSliders();
 }
 
@@ -1167,6 +1194,7 @@ document.getElementById('analytics-sort').addEventListener('change', updateAnaly
 
 let lastIsSingleCat = null;
 let analyticsOtherOpen = false;
+let analyticsTrendOpen = false;
 
 function isIncludedInAnalytics(tx) {
     return tx.includeInAnalytics !== false && accounts.find(a => a.id === tx.from)?.includeInAnalytics !== false;
@@ -1296,12 +1324,20 @@ function updateAnalytics() {
     otherButton.setAttribute('aria-pressed', String(analyticsOtherOpen));
     otherButton.textContent = otherTotal ? `Другое · ${BudgetChart.percentLabel(otherTotal / total)} · ${chartRubles(otherTotal)} ₽` : '';
     otherButton.onclick = () => selectChartCategory(analyticsOtherOpen ? 'all' : otherId);
-    chart.update(sectors, scopeTotal / 100, isSingleCat ? catFilterVal : 'all', {
-        key: `${analyticsType}:${start}:${end}`,
-        groupId: otherTotal ? otherId : null,
-        expanded: analyticsOtherOpen
-    });
-    if (wasOtherOpen !== analyticsOtherOpen) {
+    const selectedId = isSingleCat ? catFilterVal : 'all';
+    if (analyticsTrendOpen) {
+        trend.update(sectors, scopeTotal, selectedId, {
+            start, end, transactions: scopeTxs, expanded: analyticsOtherOpen,
+            groupId: !analyticsOtherOpen && otherTotal ? otherId : null
+        });
+    } else {
+        chart.update(sectors, scopeTotal / 100, selectedId, {
+            key: `${analyticsType}:${start}:${end}`,
+            groupId: otherTotal ? otherId : null,
+            expanded: analyticsOtherOpen
+        });
+    }
+    if (!analyticsTrendOpen && wasOtherOpen !== analyticsOtherOpen) {
         chartCenter.getAnimations?.().forEach(animation => animation.cancel());
         if (chart.scopeTransition) {
             chartCenter.animate?.(
@@ -1396,6 +1432,25 @@ function selectChartCategory(id) {
 const chart = new BudgetChart(document.getElementById('analytics-chart'), selectChartCategory);
 const chartCenterBack = document.getElementById('analytics-chart-center-back');
 const chartCenter = chartCenterBack.parentElement;
+const trend = new BudgetTrend(document.getElementById('analytics-trend'), document.getElementById('analytics-trend-legend'), selectChartCategory);
+const chartViewButton = document.getElementById('analytics-chart-view');
+
+chartViewButton.addEventListener('click', () => {
+    analyticsTrendOpen = !analyticsTrendOpen;
+    chartViewButton.setAttribute('aria-pressed', String(analyticsTrendOpen));
+    document.getElementById('analytics-ring').hidden = analyticsTrendOpen;
+    trend.view.hidden = !analyticsTrendOpen;
+    if (!analyticsTrendOpen) trend.legend.hidden = true;
+    updateAnalytics();
+});
+
+function returnToChartOverview(event) {
+    selectChartCategory('all');
+    if (event.detail === 0) document.getElementById('analytics-chart-other').focus({ preventScroll: true });
+}
+
+chartCenterBack.addEventListener('click', returnToChartOverview);
+trend.total.addEventListener('click', returnToChartOverview);
 
 function fitChartAmount() {
     const available = chartCenter.clientWidth;
@@ -1410,10 +1465,8 @@ function fitChartAmount() {
 
 window.addEventListener('resize', fitChartAmount);
 document.fonts?.ready.then(fitChartAmount);
-chartCenterBack.addEventListener('click', event => {
-    selectChartCategory('all');
-    if (event.detail === 0) document.getElementById('analytics-chart-other').focus({ preventScroll: true });
-});
+window.addEventListener('resize', fitWeekLabel);
+document.fonts?.ready.then(fitWeekLabel);
 
 const editModal = document.getElementById('edit-modal');
 const editCategorySelect = document.getElementById('edit-category-select');
