@@ -1322,7 +1322,8 @@ function updateAnalytics() {
     }
     otherButton.hidden = !otherTotal;
     otherButton.setAttribute('aria-pressed', String(analyticsOtherOpen));
-    otherButton.textContent = otherTotal ? `Другое · ${BudgetChart.percentLabel(otherTotal / total)} · ${chartRubles(otherTotal)} ₽` : '';
+    chartOtherText.textContent = otherTotal ? `Другое · ${BudgetChart.percentLabel(otherTotal / total)} · ${chartRubles(otherTotal)} ₽` : '';
+    fitOtherButton();
     otherButton.onclick = () => selectChartCategory(analyticsOtherOpen ? 'all' : otherId);
     const selectedId = isSingleCat ? catFilterVal : 'all';
     if (analyticsTrendOpen) {
@@ -1432,15 +1433,15 @@ function selectChartCategory(id) {
 const chart = new BudgetChart(document.getElementById('analytics-chart'), selectChartCategory);
 const chartCenterBack = document.getElementById('analytics-chart-center-back');
 const chartCenter = chartCenterBack.parentElement;
-const trend = new BudgetTrend(document.getElementById('analytics-trend'), document.getElementById('analytics-trend-legend'), selectChartCategory);
+const trend = new BudgetTrend(document.getElementById('analytics-trend'), selectChartCategory);
 const chartViewButton = document.getElementById('analytics-chart-view');
+const chartOtherText = document.getElementById('analytics-chart-other-text');
 
 chartViewButton.addEventListener('click', () => {
     analyticsTrendOpen = !analyticsTrendOpen;
     chartViewButton.setAttribute('aria-pressed', String(analyticsTrendOpen));
     document.getElementById('analytics-ring').hidden = analyticsTrendOpen;
     trend.view.hidden = !analyticsTrendOpen;
-    if (!analyticsTrendOpen) trend.legend.hidden = true;
     updateAnalytics();
 });
 
@@ -1463,8 +1464,32 @@ function fitChartAmount() {
     }
 }
 
+function fitOtherButton() {
+    const button = chartOtherText.parentElement;
+    const toolbar = button.parentElement;
+    if (button.hidden || !toolbar.clientWidth) return;
+    button.style.removeProperty('--chart-other-size');
+    const style = getComputedStyle(button);
+    const reserved = chartViewButton.offsetWidth + parseFloat(getComputedStyle(toolbar).columnGap);
+    const maximum = toolbar.clientWidth - reserved;
+    const dotWidth = parseFloat(getComputedStyle(button, '::before').flexBasis);
+    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + dotWidth + parseFloat(style.columnGap);
+    const range = document.createRange();
+    range.selectNodeContents(chartOtherText);
+    const textWidth = range.getBoundingClientRect().width;
+    const width = Math.min(maximum, Math.ceil(textWidth + padding + 2));
+    const available = width - padding;
+    if (available > 2 && textWidth > available - 1) {
+        button.style.setProperty('--chart-other-size', `${parseFloat(style.fontSize) * (available - 2) / textWidth}px`);
+    }
+    button.style.setProperty('--chart-other-width', `${width}px`);
+    button.style.setProperty('--chart-other-offset', `${Math.min(reserved, maximum - width) / 2}px`);
+}
+
 window.addEventListener('resize', fitChartAmount);
 document.fonts?.ready.then(fitChartAmount);
+window.addEventListener('resize', fitOtherButton);
+document.fonts?.ready.then(fitOtherButton);
 window.addEventListener('resize', fitWeekLabel);
 document.fonts?.ready.then(fitWeekLabel);
 

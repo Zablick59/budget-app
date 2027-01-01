@@ -11,6 +11,11 @@ class BudgetChart {
         return percent > 0 && percent < 0.05 ? '<0,1%' : percent.toFixed(1).replace('.', ',') + '%';
     }
 
+    static chartPercentLabel(share) {
+        const label = BudgetChart.percentLabel(share);
+        return label === '100,0%' ? '100%' : label;
+    }
+
     constructor(canvas, onSelect) {
         this.canvas = canvas;
         this.onSelect = onSelect;
@@ -42,7 +47,7 @@ class BudgetChart {
             next.path.closePath();
             const share = total > 0 ? item.amount / total : 0;
             next.labelFits = BudgetChart.labelFits(share);
-            const label = BudgetChart.percentLabel(share);
+            const label = BudgetChart.chartPercentLabel(share);
             const dpr = window.devicePixelRatio || 1;
             next.labelKey = JSON.stringify([item.icon, label, dpr]);
             next.label = previous?.labelKey === next.labelKey ? previous.label : this.makeLabel(item.icon, label, dpr);
@@ -103,7 +108,7 @@ class BudgetChart {
         ctx.font = '24px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
         ctx.fillText(icon, 32, 22, 32);
         ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
-        ctx.fillText(percent, 32, 45, 40);
+        ctx.fillText(percent, 32, 45);
         return image;
     }
 
@@ -263,21 +268,22 @@ function trendBuckets(start, end) {
 }
 
 class BudgetTrend {
-    constructor(view, legend, onSelect) {
+    constructor(view, onSelect) {
         this.view = view;
         this.interval = view.querySelector('#analytics-trend-interval');
         this.total = view.querySelector('#analytics-trend-total');
         this.scope = view.querySelector('#analytics-trend-scope');
         this.plot = view.querySelector('#analytics-trend-plot');
-        this.legend = legend;
-        this.axisFormat = new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 });
-        this.legend.addEventListener('click', event => {
-            const button = event.target.closest('[data-series-id]');
+        this.axisFormat = new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 2 });
+        new ResizeObserver(() => this.placeCallouts()).observe(this.plot);
+        document.fonts?.ready.then(() => this.placeCallouts());
+        this.plot.addEventListener('click', event => {
+            const button = event.target.closest('.analytics-trend-callout');
             if (!button) return;
             const id = button.dataset.seriesId;
             onSelect(id);
             if (event.detail === 0) {
-                const next = [...this.legend.children].find(entry => entry.dataset.seriesId === id);
+                const next = [...this.plot.querySelectorAll('.analytics-trend-callout')].find(entry => entry.dataset.seriesId === id);
                 (next ?? this.total).focus({ preventScroll: true });
             }
         });
@@ -293,22 +299,20 @@ class BudgetTrend {
         this.scope.hidden = !expanded;
         if (!categories.length) {
             this.plot.innerHTML = '<p class="analytics-trend-empty">Нет данных за этот период</p>';
-            this.legend.replaceChildren();
-            this.legend.hidden = true;
             return;
         }
-        this.legend.hidden = false;
 
         const amounts = new Map(categories.map(item => [item.id, Array(buckets.count).fill(0)]));
         for (const tx of transactions) {
             const series = amounts.get(tx.categoryId) ?? amounts.get(groupId);
             if (series) series[buckets.indexOf(tx.date)] += FinanceData.cents(tx.amount);
         }
-        const maximum = Math.max(...[...amounts.values()].map(values => Math.max(...values)));
-        const stepBase = Math.max(1, maximum / 400);
+        const peaks = new Map([...amounts].map(([id, values]) => [id, values.indexOf(Math.max(...values))]));
+        const maximum = Math.max(...[...peaks].map(([id, index]) => amounts.get(id)[index]));
+        const top = maximum * 1.05;
+        const stepBase = Math.max(1, top / 6);
         const magnitude = 10 ** Math.floor(Math.log10(stepBase));
         const step = [1, 2, 2.5, 5, 10].find(size => size * magnitude >= stepBase) * magnitude;
-        const top = step * 400;
 
         const selected = id => id === selectedId;
         const series = [...categories].sort((a, b) => Number(selected(a.id)) - Number(selected(b.id)));
@@ -319,36 +323,83 @@ class BudgetTrend {
             const points = values.map((value, i) => `${xAt(i).toFixed(2)} ${yAt(value).toFixed(2)}`);
             const stroke = escapeHTML(item.color);
             const muted = selectedId !== 'all' && !selected(item.id);
-            const dots = values.map((value, i) => value > 0 && (buckets.count <= 12 || selected(item.id))
+            const dots = values.map((value, i) => value > 0 && (i === peaks.get(item.id) || buckets.count <= 12 || selected(item.id))
                 ? `<path d="M${points[i]}h.01" stroke-width="5"/>` : '').join('');
             return `<g class="analytics-trend-series${muted ? ' analytics-trend-muted' : ''}" data-series-id="${escapeHTML(item.id)}" stroke="${stroke}" stroke-linecap="round" stroke-linejoin="round" fill="none">
                 <path d="M${points.join('L')}" stroke-width="${selected(item.id) ? 2.6 : 1.8}"/>${dots}
             </g>`;
         }).join('');
-        const ticks = [0, 1, 2, 3, 4];
-        const axis = ticks.map(i => `<span style="--tick:${yAt(i * step * 100) / 1.6}%">${this.axisFormat.format(i * step)}</span>`).join('');
-        const grid = ticks.map(i => `<line x1="0" x2="400" y1="${yAt(i * step * 100)}" y2="${yAt(i * step * 100)}"/>`).join('');
+        const ticks = Array.from({ length: Math.floor(top / step) + 1 }, (_, i) => i * step);
+        const axis = ticks.map(value => `<span style="--tick:${yAt(value) / 1.6}%">${this.axisFormat.format(value / 100)}</span>`).join('');
+        const grid = ticks.map(value => `<line x1="0" x2="400" y1="${yAt(value)}" y2="${yAt(value)}"/>`).join('');
         const labelCount = Math.min(4, buckets.count);
         const dates = Array.from({ length: labelCount }, (_, i) => {
             const index = labelCount === 1 ? 0 : Math.round(i * (buckets.count - 1) / (labelCount - 1));
             return `<span style="--tick:${xAt(index) / 4}%">${buckets.labelAt(index)}</span>`;
         }).join('');
-        this.plot.innerHTML = `<div class="analytics-trend-grid">
-            <div class="analytics-trend-axis">${axis}</div>
-            <svg viewBox="0 0 400 160" preserveAspectRatio="none" role="img" aria-label="Суммы по датам">
-                <g stroke="#e5e5ea">${grid}</g>${lines}
-            </svg>
-            <div class="analytics-trend-dates">${dates}</div>
-        </div>`;
-
-        this.legend.innerHTML = categories.map(item => {
-            const share = BudgetChart.percentLabel(item.amount * 100 / total);
-            return `<button type="button" class="analytics-trend-category" data-series-id="${escapeHTML(item.id)}" aria-pressed="${selected(item.id)}" title="${escapeHTML(item.name)} · ${chartRubles(item.amount * 100)} ₽">
-                <span class="analytics-trend-key" aria-hidden="true" style="--series-color:${escapeHTML(item.color)}"></span>
-                <span aria-hidden="true">${escapeHTML(item.icon)}</span>
-                <span class="analytics-trend-name">${escapeHTML(item.name)}</span>
+        const callouts = categories.map(item => {
+            const amount = FinanceData.cents(item.amount);
+            const share = BudgetChart.chartPercentLabel(amount / total);
+            const peak = peaks.get(item.id);
+            const label = escapeHTML(`${item.name} · ${share} · ${chartRubles(amount)} ₽`);
+            return `<button type="button" class="analytics-trend-callout" data-series-id="${escapeHTML(item.id)}" data-x="${xAt(peak)}" data-y="${yAt(amounts.get(item.id)[peak])}" aria-pressed="${selected(item.id)}" title="${label}" aria-label="${label}" style="--series-color:${escapeHTML(item.color)}">
+                <span class="analytics-trend-callout-icon" aria-hidden="true">${escapeHTML(item.icon)}</span>
                 <span class="analytics-trend-percent">${escapeHTML(share)}</span>
             </button>`;
         }).join('');
+        this.plot.innerHTML = `<div class="analytics-trend-grid">
+            <div class="analytics-trend-axis">${axis}</div>
+            <div class="analytics-trend-surface">
+                <svg viewBox="0 0 400 160" preserveAspectRatio="none" role="img" aria-label="Суммы по датам">
+                    <g stroke="#e5e5ea">${grid}</g>${lines}<g class="analytics-trend-leaders" opacity=".55"/>
+                </svg>
+                <div class="analytics-trend-callouts" role="group" aria-label="Категории на графике">${callouts}</div>
+            </div>
+            <div class="analytics-trend-dates">${dates}</div>
+        </div>`;
+        this.placeCallouts();
+    }
+
+    placeCallouts() {
+        const surface = this.plot.querySelector('.analytics-trend-surface');
+        const width = surface?.clientWidth;
+        if (!width) return;
+        const labels = [...surface.querySelectorAll('.analytics-trend-callout')].map(button => ({
+            button, width: button.offsetWidth, height: button.offsetHeight
+        }));
+        const cellWidth = Math.max(...labels.map(label => label.width)) + 8;
+        const cellHeight = Math.max(...labels.map(label => label.height)) + 8;
+        const columns = Math.max(1, Math.floor(width / cellWidth));
+        const height = Math.max(180, Math.ceil(labels.length / columns) * cellHeight);
+        surface.style.setProperty('--trend-height', `${height}px`);
+        const rows = Math.floor(height / cellHeight);
+        const cells = Array.from({ length: rows * columns }, (_, i) => ({
+            x: (i % columns + .5) * width / columns,
+            y: (Math.floor(i / columns) + .5) * height / rows
+        }));
+        const leaders = [];
+        // Assign one non-overlapping cell per label, favoring a spot just above its peak.
+        for (const { button, width: labelWidth, height: labelHeight } of labels) {
+            const x = Number(button.dataset.x) * width / 400;
+            const y = Number(button.dataset.y) * height / 160;
+            let best = 0;
+            let bestDistance = Infinity;
+            cells.forEach((cell, index) => {
+                const coversPeak = Math.abs(cell.x - x) <= labelWidth / 2 + 3 && Math.abs(cell.y - y) <= labelHeight / 2 + 3;
+                const distance = Math.hypot(cell.x - x, cell.y - (y - cellHeight / 2)) + (coversPeak ? cellHeight * 2 : 0);
+                if (distance < bestDistance) {
+                    best = index;
+                    bestDistance = distance;
+                }
+            });
+            const [cell] = cells.splice(best, 1);
+            button.style.left = `${cell.x}px`;
+            button.style.top = `${cell.y}px`;
+            const endX = Math.max(cell.x - labelWidth / 2, Math.min(x, cell.x + labelWidth / 2));
+            const endY = Math.max(cell.y - labelHeight / 2, Math.min(y, cell.y + labelHeight / 2));
+            const color = escapeHTML(button.style.getPropertyValue('--series-color'));
+            leaders.push(`<line x1="${button.dataset.x}" y1="${button.dataset.y}" x2="${endX * 400 / width}" y2="${endY * 160 / height}" stroke="${color}"/>`);
+        }
+        surface.querySelector('.analytics-trend-leaders').innerHTML = leaders.join('');
     }
 }
