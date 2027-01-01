@@ -824,28 +824,15 @@ input[type="text"], input[type="number"], input[type="date"], select {
 
 #analytics-trend {
     margin: 16px 0 10px;
-    padding: 14px;
+    padding: 10px 14px 14px;
     border-radius: 14px;
     background: #fff;
 }
-.analytics-trend-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px 10px;
-    margin-bottom: 12px;
-}
-#analytics-trend-interval, #analytics-trend-scope {
-    color: #636366;
-    font-size: 12px;
-    font-weight: 600;
-}
 #analytics-trend-total {
     max-width: 100%;
-    min-height: 36px;
-    margin-top: 4px;
-    font-size: clamp(15px, 4.8vw, 22px);
+    min-height: 28px;
+    margin: 0 auto 4px;
+    font-size: clamp(14px, 4.1vw, 18px);
 }
 #analytics-trend-total:enabled { color: var(--accent-text); }
 .analytics-trend-grid {

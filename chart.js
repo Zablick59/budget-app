@@ -270,9 +270,7 @@ function trendBuckets(start, end) {
 class BudgetTrend {
     constructor(view, onSelect) {
         this.view = view;
-        this.interval = view.querySelector('#analytics-trend-interval');
         this.total = view.querySelector('#analytics-trend-total');
-        this.scope = view.querySelector('#analytics-trend-scope');
         this.plot = view.querySelector('#analytics-trend-plot');
         this.axisFormat = new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 2 });
         new ResizeObserver(() => this.placeCallouts()).observe(this.plot);
@@ -291,12 +289,10 @@ class BudgetTrend {
 
     update(categories, total, selectedId, { start, end, transactions, expanded, groupId }) {
         const buckets = trendBuckets(start, end);
-        this.interval.textContent = `${buckets.caption} · ₽`;
         this.total.textContent = `${chartRubles(total)} ₽`;
         this.total.disabled = !expanded;
         if (expanded) this.total.setAttribute('aria-label', `Вернуться к общему графику, ${this.total.textContent}`);
         else this.total.removeAttribute('aria-label');
-        this.scope.hidden = !expanded;
         if (!categories.length) {
             this.plot.innerHTML = '<p class="analytics-trend-empty">Нет данных за этот период</p>';
             return;
@@ -350,7 +346,7 @@ class BudgetTrend {
         this.plot.innerHTML = `<div class="analytics-trend-grid">
             <div class="analytics-trend-axis">${axis}</div>
             <div class="analytics-trend-surface">
-                <svg viewBox="0 0 400 160" preserveAspectRatio="none" role="img" aria-label="Суммы по датам">
+                <svg viewBox="0 0 400 160" preserveAspectRatio="none" role="img" aria-label="Суммы в рублях. ${buckets.caption}">
                     <g stroke="#e5e5ea">${grid}</g>${lines}<g class="analytics-trend-leaders" opacity=".55"/>
                 </svg>
                 <div class="analytics-trend-callouts" role="group" aria-label="Категории на графике">${callouts}</div>
