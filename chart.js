@@ -236,26 +236,38 @@ class BudgetChart {
     }
 }
 
-function trendBuckets(start, end) {
+function trendBuckets(start, end, stacked) {
     const day = 86_400_000;
     const first = Date.parse(start);
-    const days = (Date.parse(end) - first) / day + 1;
+    const last = Date.parse(end);
+    const days = (last - first) / day + 1;
+    const bucketLimit = stacked ? 15 : Infinity;
+    const formatDate = time => {
+        const date = new Date(time);
+        return `${String(date.getUTCDate()).padStart(2, '0')}.${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+    };
+    const detail = (from, to) => from === to ? formatDate(from) : `${formatDate(from)}–${formatDate(to)}`;
     if (days <= 140) {
-        const step = days <= 31 ? 1 : 7;
+        let step = days <= 31 ? 1 : 7;
+        if (stacked && days > bucketLimit) step = days <= 31 ? 2 : 7 * Math.ceil(days / (7 * bucketLimit));
+        const count = Math.min(bucketLimit, Math.ceil(days / step));
+        const startAt = index => first + index * step * day;
         return {
-            count: Math.ceil(days / step),
-            caption: days === 1 ? 'За день' : step === 1 ? 'По дням' : 'По неделям',
-            indexOf: date => Math.floor((Date.parse(date) - first) / (day * step)),
-            labelAt: index => {
-                const date = new Date(first + index * step * day);
-                return `${String(date.getUTCDate()).padStart(2, '0')}.${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
-            }
+            count,
+            caption: days === 1 ? 'За день' : step === 1 ? 'По дням' : step === 7 ? 'По неделям' : 'По интервалам',
+            indexOf: date => Math.min(count - 1, Math.floor((Date.parse(date) - first) / (day * step))),
+            labelAt: index => formatDate(startAt(index)),
+            detailAt: index => detail(startAt(index), index === count - 1 ? last : startAt(index + 1) - day)
         };
     }
     const monthIndex = date => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
     const firstMonth = monthIndex(start);
     const months = monthIndex(end) - firstMonth + 1;
-    const step = Math.ceil(months / 24);
+    const step = Math.ceil(months / (stacked ? bucketLimit : 24));
+    const startAt = index => {
+        const month = firstMonth + index * step;
+        return Date.UTC(Math.floor(month / 12), month % 12, 1);
+    };
     return {
         count: Math.ceil(months / step),
         caption: step === 1 ? 'По месяцам' : `Шаг ${step} мес.`,
@@ -263,19 +275,37 @@ function trendBuckets(start, end) {
         labelAt: index => {
             const month = firstMonth + index * step;
             return `${String(month % 12 + 1).padStart(2, '0')}.${String(Math.floor(month / 12)).slice(-2)}`;
-        }
+        },
+        detailAt: index => detail(Math.max(first, startAt(index)), Math.min(last, startAt(index + 1) - day))
     };
 }
 
 class BudgetTrend {
-    constructor(view, onSelect) {
+    constructor(view, onSelect, onRefresh) {
         this.view = view;
         this.total = view.querySelector('#analytics-trend-total');
         this.plot = view.querySelector('#analytics-trend-plot');
+        this.styleButton = view.querySelector('#analytics-trend-style');
+        this.stacked = false;
+        this.bucket = null;
         this.axisFormat = new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 2 });
         new ResizeObserver(() => this.placeCallouts()).observe(this.plot);
         document.fonts?.ready.then(() => this.placeCallouts());
+        this.styleButton.addEventListener('click', () => {
+            this.stacked = !this.stacked;
+            this.bucket = null;
+            this.styleButton.setAttribute('aria-pressed', String(this.stacked));
+            onRefresh();
+        });
         this.plot.addEventListener('click', event => {
+            const column = event.target.closest('.analytics-trend-bucket');
+            if (column) {
+                const index = Number(column.dataset.bucket);
+                this.bucket = this.bucket === index ? null : index;
+                onRefresh();
+                if (event.detail === 0) this.plot.querySelector(`[data-bucket="${index}"]`)?.focus({ preventScroll: true });
+                return;
+            }
             const button = event.target.closest('.analytics-trend-callout');
             if (!button) return;
             const id = button.dataset.seriesId;
@@ -287,8 +317,11 @@ class BudgetTrend {
         });
     }
 
-    update(categories, total, selectedId, { start, end, transactions, expanded, groupId }) {
-        const buckets = trendBuckets(start, end);
+    update(categories, total, selectedId, { start, end, type, transactions, expanded, groupId }) {
+        const scope = `${type}:${start}:${end}:${expanded}`;
+        if (scope !== this.scope) this.bucket = null;
+        this.scope = scope;
+        const buckets = trendBuckets(start, end, this.stacked);
         this.total.textContent = `${chartRubles(total)} ₽`;
         this.total.disabled = !expanded;
         if (expanded) this.total.setAttribute('aria-label', `Вернуться к общему графику, ${this.total.textContent}`);
@@ -304,56 +337,95 @@ class BudgetTrend {
             if (series) series[buckets.indexOf(tx.date)] += FinanceData.cents(tx.amount);
         }
         const peaks = new Map([...amounts].map(([id, values]) => [id, values.indexOf(Math.max(...values))]));
-        const maximum = Math.max(...[...peaks].map(([id, index]) => amounts.get(id)[index]));
+        const bucketTotals = Array(buckets.count).fill(0);
+        if (this.stacked) {
+            for (const values of amounts.values()) values.forEach((value, i) => { bucketTotals[i] += value; });
+        }
+        const maximum = this.stacked ? Math.max(...bucketTotals) : Math.max(...[...peaks].map(([id, index]) => amounts.get(id)[index]));
         const top = maximum * 1.05;
         const stepBase = Math.max(1, top / 6);
         const magnitude = 10 ** Math.floor(Math.log10(stepBase));
         const step = [1, 2, 2.5, 5, 10].find(size => size * magnitude >= stepBase) * magnitude;
 
         const selected = id => id === selectedId;
-        const series = [...categories].sort((a, b) => Number(selected(a.id)) - Number(selected(b.id)));
-        const xAt = index => buckets.count === 1 ? 200 : 6 + index * 388 / (buckets.count - 1);
+        const slot = 400 / buckets.count;
+        const xAt = this.stacked ? index => (index + .5) * slot : index => buckets.count === 1 ? 200 : 6 + index * 388 / (buckets.count - 1);
         const yAt = value => 152 - value * 144 / top;
-        const lines = series.map(item => {
-            const values = amounts.get(item.id);
-            const points = values.map((value, i) => `${xAt(i).toFixed(2)} ${yAt(value).toFixed(2)}`);
-            const stroke = escapeHTML(item.color);
-            const muted = selectedId !== 'all' && !selected(item.id);
-            const dots = values.map((value, i) => value > 0 && (i === peaks.get(item.id) || buckets.count <= 12 || selected(item.id))
-                ? `<path d="M${points[i]}h.01" stroke-width="5"/>` : '').join('');
-            return `<g class="analytics-trend-series${muted ? ' analytics-trend-muted' : ''}" data-series-id="${escapeHTML(item.id)}" stroke="${stroke}" stroke-linecap="round" stroke-linejoin="round" fill="none">
-                <path d="M${points.join('L')}" stroke-width="${selected(item.id) ? 2.6 : 1.8}"/>${dots}
-            </g>`;
-        }).join('');
+        const geometry = { xAt, yAt, slot, selectedId, count: buckets.count };
+        const anchors = new Map();
+        const drawnSeries = this.stacked ? this.stackBars(categories, amounts, peaks, anchors, geometry)
+            : this.plotLines(categories, amounts, peaks, geometry);
         const ticks = Array.from({ length: Math.floor(top / step) + 1 }, (_, i) => i * step);
         const axis = ticks.map(value => `<span style="--tick:${yAt(value) / 1.6}%">${this.axisFormat.format(value / 100)}</span>`).join('');
         const grid = ticks.map(value => `<line x1="0" x2="400" y1="${yAt(value)}" y2="${yAt(value)}"/>`).join('');
         const labelCount = Math.min(4, buckets.count);
-        const dates = Array.from({ length: labelCount }, (_, i) => {
+        const intervalDetail = index => `${buckets.detailAt(index)} · ${chartRubles(bucketTotals[index])} ₽`;
+        const dates = this.bucket !== null ? `<span class="analytics-trend-bucket-detail">${intervalDetail(this.bucket)}</span>` : Array.from({ length: labelCount }, (_, i) => {
             const index = labelCount === 1 ? 0 : Math.round(i * (buckets.count - 1) / (labelCount - 1));
             return `<span style="--tick:${xAt(index) / 4}%">${buckets.labelAt(index)}</span>`;
         }).join('');
         const callouts = categories.map(item => {
-            const amount = FinanceData.cents(item.amount);
-            const share = BudgetChart.chartPercentLabel(amount / total);
-            const peak = peaks.get(item.id);
+            const peak = this.bucket ?? peaks.get(item.id);
+            const amount = this.bucket === null ? FinanceData.cents(item.amount) : amounts.get(item.id)[peak];
+            if (!amount) return '';
+            const share = BudgetChart.chartPercentLabel(amount / (this.bucket === null ? total : bucketTotals[peak]));
+            const y = this.stacked ? anchors.get(item.id) : yAt(amounts.get(item.id)[peak]);
             const label = escapeHTML(`${item.name} · ${share} · ${chartRubles(amount)} ₽`);
-            return `<button type="button" class="analytics-trend-callout" data-series-id="${escapeHTML(item.id)}" data-x="${xAt(peak)}" data-y="${yAt(amounts.get(item.id)[peak])}" aria-pressed="${selected(item.id)}" title="${label}" aria-label="${label}" style="--series-color:${escapeHTML(item.color)}">
+            return `<button type="button" class="analytics-trend-callout" data-series-id="${escapeHTML(item.id)}" data-x="${xAt(peak)}" data-y="${y}" aria-pressed="${selected(item.id)}" title="${label}" aria-label="${label}" style="--series-color:${escapeHTML(item.color)}">
                 <span class="analytics-trend-callout-icon" aria-hidden="true">${escapeHTML(item.icon)}</span>
                 <span class="analytics-trend-percent">${escapeHTML(share)}</span>
             </button>`;
         }).join('');
-        this.plot.innerHTML = `<div class="analytics-trend-grid">
+        const bucketButtons = this.stacked ? `<div class="analytics-trend-buckets" role="group" aria-label="Интервалы на графике">${bucketTotals.map((_, i) =>
+            `<button type="button" class="analytics-trend-bucket" data-bucket="${i}" aria-label="${intervalDetail(i)}" aria-pressed="${this.bucket === i}"></button>`
+        ).join('')}</div>` : '';
+        const band = this.bucket === null ? '' : `<rect x="${this.bucket * slot}" y="8" width="${slot}" height="144" rx="4" fill="#e6f4ea"/>`;
+        this.plot.innerHTML = `<div class="analytics-trend-grid${this.stacked ? ' analytics-trend-stacked' : ''}">
             <div class="analytics-trend-axis">${axis}</div>
             <div class="analytics-trend-surface">
                 <svg viewBox="0 0 400 160" preserveAspectRatio="none" role="img" aria-label="Суммы в рублях. ${buckets.caption}">
-                    <g stroke="#e5e5ea">${grid}</g>${lines}<g class="analytics-trend-leaders" opacity=".55"/>
+                    ${band}<g stroke="#e5e5ea">${grid}</g>${drawnSeries}<g class="analytics-trend-leaders" opacity=".55"/>
                 </svg>
+                ${bucketButtons}
                 <div class="analytics-trend-callouts" role="group" aria-label="Категории на графике">${callouts}</div>
             </div>
             <div class="analytics-trend-dates">${dates}</div>
         </div>`;
         this.placeCallouts();
+    }
+
+    plotLines(categories, amounts, peaks, { xAt, yAt, selectedId, count }) {
+        const selected = id => id === selectedId;
+        const series = [...categories].sort((a, b) => Number(selected(a.id)) - Number(selected(b.id)));
+        return series.map(item => {
+            const values = amounts.get(item.id);
+            const points = values.map((value, i) => `${xAt(i).toFixed(2)} ${yAt(value).toFixed(2)}`);
+            const stroke = escapeHTML(item.color);
+            const muted = selectedId !== 'all' && !selected(item.id);
+            const dots = values.map((value, i) => value > 0 && (i === peaks.get(item.id) || count <= 12 || selected(item.id))
+                ? `<path d="M${points[i]}h.01" stroke-width="5"/>` : '').join('');
+            return `<g class="analytics-trend-series${muted ? ' analytics-trend-muted' : ''}" data-series-id="${escapeHTML(item.id)}" stroke="${stroke}" stroke-linecap="round" stroke-linejoin="round" fill="none">
+                <path d="M${points.join('L')}" stroke-width="${selected(item.id) ? 2.6 : 1.8}"/>${dots}
+            </g>`;
+        }).join('');
+    }
+
+    stackBars(categories, amounts, peaks, anchors, { xAt, yAt, slot, selectedId, count }) {
+        const bottoms = Array(count).fill(0);
+        const width = Math.min(54, slot * .68);
+        return categories.map(item => {
+            const anchor = this.bucket ?? peaks.get(item.id);
+            const bars = amounts.get(item.id).map((value, i) => {
+                if (!value) return '';
+                const bottom = bottoms[i];
+                bottoms[i] += value;
+                if (i === anchor) anchors.set(item.id, yAt(bottom + value / 2));
+                const y = yAt(bottoms[i]);
+                return `<rect class="analytics-trend-bar" data-bar="${i}" x="${xAt(i) - width / 2}" y="${y}" width="${width}" height="${yAt(bottom) - y}"/>`;
+            }).join('');
+            const muted = selectedId !== 'all' && item.id !== selectedId;
+            return `<g class="analytics-trend-series${muted ? ' analytics-trend-muted' : ''}" data-series-id="${escapeHTML(item.id)}" fill="${escapeHTML(item.color)}">${bars}</g>`;
+        }).join('');
     }
 
     placeCallouts() {
@@ -363,6 +435,7 @@ class BudgetTrend {
         const labels = [...surface.querySelectorAll('.analytics-trend-callout')].map(button => ({
             button, width: button.offsetWidth, height: button.offsetHeight
         }));
+        if (!labels.length) return;
         const cellWidth = Math.max(...labels.map(label => label.width)) + 8;
         const cellHeight = Math.max(...labels.map(label => label.height)) + 8;
         const columns = Math.max(1, Math.floor(width / cellWidth));

@@ -1328,7 +1328,7 @@ function updateAnalytics() {
     const selectedId = isSingleCat ? catFilterVal : 'all';
     if (analyticsTrendOpen) {
         trend.update(sectors, scopeTotal, selectedId, {
-            start, end, transactions: scopeTxs, expanded: analyticsOtherOpen,
+            start, end, type: analyticsType, transactions: scopeTxs, expanded: analyticsOtherOpen,
             groupId: !analyticsOtherOpen && otherTotal ? otherId : null
         });
     } else {
@@ -1433,7 +1433,7 @@ function selectChartCategory(id) {
 const chart = new BudgetChart(document.getElementById('analytics-chart'), selectChartCategory);
 const chartCenterBack = document.getElementById('analytics-chart-center-back');
 const chartCenter = chartCenterBack.parentElement;
-const trend = new BudgetTrend(document.getElementById('analytics-trend'), selectChartCategory);
+const trend = new BudgetTrend(document.getElementById('analytics-trend'), selectChartCategory, updateAnalytics);
 const chartViewButton = document.getElementById('analytics-chart-view');
 const chartOtherText = document.getElementById('analytics-chart-other-text');
 
