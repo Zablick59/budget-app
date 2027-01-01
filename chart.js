@@ -288,9 +288,13 @@ class BudgetTrend {
         this.styleButton = view.querySelector('#analytics-trend-style');
         this.stacked = false;
         this.bucket = null;
-        this.axisFormat = new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 2 });
+        this.plainAxisFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+        this.compactAxisFormat = new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 2 });
         new ResizeObserver(() => this.placeCallouts()).observe(this.plot);
-        document.fonts?.ready.then(() => this.placeCallouts());
+        document.fonts?.ready.then(() => {
+            this.fitAxis();
+            this.placeCallouts();
+        });
         this.styleButton.addEventListener('click', () => {
             this.stacked = !this.stacked;
             this.bucket = null;
@@ -356,7 +360,7 @@ class BudgetTrend {
         const drawnSeries = this.stacked ? this.stackBars(categories, amounts, peaks, anchors, geometry)
             : this.plotLines(categories, amounts, peaks, geometry);
         const ticks = Array.from({ length: Math.floor(top / step) + 1 }, (_, i) => i * step);
-        const axis = ticks.map(value => `<span style="--tick:${yAt(value) / 1.6}%">${this.axisFormat.format(value / 100)}</span>`).join('');
+        const axis = ticks.map(value => `<span data-value="${value / 100}" style="--tick:${yAt(value) / 1.6}%"></span>`).join('');
         const grid = ticks.map(value => `<line x1="0" x2="400" y1="${yAt(value)}" y2="${yAt(value)}"/>`).join('');
         const labelCount = Math.min(4, buckets.count);
         const intervalDetail = index => `${buckets.detailAt(index)} · ${chartRubles(bucketTotals[index])} ₽`;
@@ -391,7 +395,21 @@ class BudgetTrend {
             </div>
             <div class="analytics-trend-dates">${dates}</div>
         </div>`;
+        this.fitAxis();
         this.placeCallouts();
+    }
+
+    fitAxis() {
+        const axis = this.plot.querySelector('.analytics-trend-axis');
+        if (!axis || !this.plot.clientWidth) return;
+        const ticks = [...axis.children];
+        const apply = format => {
+            for (const tick of ticks) tick.textContent = format.format(Number(tick.dataset.value));
+        };
+        apply(this.plainAxisFormat);
+        const plainWidth = axis.getBoundingClientRect().width;
+        apply(this.compactAxisFormat);
+        if (plainWidth < axis.getBoundingClientRect().width) apply(this.plainAxisFormat);
     }
 
     plotLines(categories, amounts, peaks, { xAt, yAt, selectedId, count }) {
