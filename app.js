@@ -146,6 +146,9 @@ const periodError = document.getElementById('analytics-period-error');
 const periodLabel = document.getElementById('analytics-period-label');
 const periodText = document.getElementById('analytics-period-text');
 const periodDetail = document.getElementById('analytics-period-detail');
+const periodDash = document.getElementById('analytics-period-dash');
+const periodEndText = document.getElementById('analytics-period-end-text');
+const periodEndYear = document.getElementById('analytics-period-end-year');
 const periodSteps = document.querySelectorAll('[data-period-step]');
 const periodStepLabels = {
     day: ['Предыдущий день', 'Следующий день'],
@@ -1134,22 +1137,28 @@ function updatePeriodLabel(start, end) {
         button.setAttribute('aria-label', periodStepLabels[kind][step > 0 ? 1 : 0]);
         button.disabled = !FinanceData.validDate(next.start) || !FinanceData.validDate(next.end);
     }
-    const rangeLabel = date => dayLabel.format(date) + ' ' + date.getFullYear();
-    const isRange = kind === 'week' || (kind === 'custom' && start !== end);
+    const isWeek = kind === 'week';
+    const isCustomRange = kind === 'custom' && start !== end;
     let label = dayLabel.format(firstDay);
     let detail = start.slice(0, 4);
     if (kind === 'month') label = monthName.format(firstDay);
     else if (kind === 'year') {
         label = detail;
         detail = '';
-    } else if (isRange) {
-        label = rangeLabel(firstDay);
-        detail = '— ' + rangeLabel(dateFromString(end));
+    } else if (isCustomRange) {
+        label += ' ' + detail;
+        detail = `— ${dayLabel.format(dateFromString(end))} ${end.slice(0, 4)}`;
     }
-    periodLabel.classList.toggle('analytics-range-label', isRange);
+    periodLabel.classList.toggle('analytics-range-label', isCustomRange);
+    periodLabel.classList.toggle('analytics-week-label', isWeek);
     if (periodText.textContent !== label) periodText.textContent = label;
     if (periodDetail.textContent !== detail) periodDetail.textContent = detail;
     periodDetail.hidden = !detail;
+    const endText = isWeek ? dayLabel.format(dateFromString(end)) : '';
+    const endYear = isWeek ? end.slice(0, 4) : '';
+    if (periodEndText.textContent !== endText) periodEndText.textContent = endText;
+    if (periodEndYear.textContent !== endYear) periodEndYear.textContent = endYear;
+    periodDash.hidden = periodEndText.hidden = periodEndYear.hidden = !isWeek;
     updateSliders();
 }
 
