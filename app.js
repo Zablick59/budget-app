@@ -1308,6 +1308,7 @@ function updateAnalytics() {
     if (!isSingleCat) {
         const detailData = [...(analyticsOtherOpen ? grouped : chartData)];
         if (sortVal === 'asc') detailData.sort((a, b) => a.amount - b.amount);
+        const sharePrefix = analyticsType === 'income' ? 'Доля: ' : '';
         
         detailData.forEach(item => {
             const li = document.createElement('li');
@@ -1328,7 +1329,7 @@ function updateAnalytics() {
                         <span>${escapeHTML(item.name)}</span>
                         <span style="color: #000;">${money(item.amount)} ₽</span>
                     </div>
-                    <div class="tx-details">Доля: ${escapeHTML(label)}</div>
+                    <div class="tx-details">${sharePrefix}${escapeHTML(label)}</div>
                 </div>
             `;
             listEl.appendChild(li);
