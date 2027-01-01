@@ -1,6 +1,7 @@
 let { transactions, categories, accounts, recentColors, visibility, wishlist } = FinanceData.load();
 const money = FinanceData.format;
 const cents = FinanceData.cents;
+const chartRubles = amountInKopecks => money(Math.round(amountInKopecks / 100));
 const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 function currentData() { return { transactions, categories, accounts, recentColors, visibility, wishlist }; }
 function persistChanges(patch, restoring = false, onError = message => alert(message)) {
@@ -125,7 +126,6 @@ document.querySelectorAll('.analytics-type-tab').forEach(btn => {
         wrapper.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
         e.target.classList.add('active');
         analyticsType = e.target.dataset.type;
-        updateSliders();
         updateAnalytics();
     });
 });
@@ -283,7 +283,8 @@ function openPeriodDialog(kind, initialYear) {
     periodTitle.focus({ preventScroll: true });
 }
 
-document.getElementById('analytics-calendar').addEventListener('click', () => openPeriodDialog('custom'));
+const analyticsCalendar = document.getElementById('analytics-calendar');
+analyticsCalendar.addEventListener('click', () => openPeriodDialog('custom'));
 periodLabel.addEventListener('click', () => {
     const kind = analyticsPeriod.kind;
     if (kind === 'month' || kind === 'year') {
@@ -888,7 +889,7 @@ function renderAccountsList() {
         accDiv.innerHTML = `
             <span data-action="account" style="flex:1; cursor:pointer;">${escapeHTML(acc.name)}</span>
             <div class="balance-container">
-                <div class="eye-icon" data-action="visibility">
+                <div class="eye-icon${isVisible ? ' eye-icon-open' : ''}" data-action="visibility">
                     ${isVisible ? eyeOpenSVG : eyeClosedSVG}
                 </div>
                 <button type="button" class="account-balance-btn" data-action="balance" aria-haspopup="dialog" aria-controls="balance-dialog">
@@ -907,12 +908,7 @@ function renderAccountsList() {
     });
     
     const addDiv = document.createElement('div');
-    addDiv.className = 'account';
-    addDiv.style.justifyContent = 'center';
-    addDiv.style.color = '#007aff';
-    addDiv.style.fontWeight = '600';
-    addDiv.style.cursor = 'pointer';
-    addDiv.style.borderBottom = 'none';
+    addDiv.className = 'account add-account';
     addDiv.innerText = '+ Добавить счет';
     addDiv.onclick = () => openAccountModal();
     container.appendChild(addDiv);
@@ -1112,6 +1108,7 @@ function analyticsDateRange(period = analyticsPeriod) {
 
 function updatePeriodLabel(start, end) {
     const kind = analyticsPeriod.kind;
+    analyticsCalendar.setAttribute('aria-pressed', String(kind === 'custom'));
     for (const button of periodTabs) {
         const active = kind === button.dataset.period;
         button.classList.toggle('active', active);
@@ -1239,7 +1236,7 @@ function updateAnalytics() {
         }
     }
 
-    document.getElementById('analytics-total-sum').innerText = money(scopeTotal / 100);
+    document.getElementById('analytics-total-sum').innerText = chartRubles(scopeTotal);
     document.getElementById('analytics-chart-scope').hidden = !analyticsOtherOpen;
     chartCenterBack.disabled = !analyticsOtherOpen;
     if (analyticsOtherOpen) {
@@ -1263,7 +1260,7 @@ function updateAnalytics() {
     }
     otherButton.hidden = !otherTotal;
     otherButton.setAttribute('aria-pressed', String(analyticsOtherOpen));
-    otherButton.textContent = otherTotal ? `Другое · ${BudgetChart.percentLabel(otherTotal / total)} · ${money(otherTotal / 100)} ₽` : '';
+    otherButton.textContent = otherTotal ? `Другое · ${BudgetChart.percentLabel(otherTotal / total)} · ${chartRubles(otherTotal)} ₽` : '';
     otherButton.onclick = () => selectChartCategory(analyticsOtherOpen ? 'all' : otherId);
     chart.update(sectors, scopeTotal / 100, isSingleCat ? catFilterVal : 'all', {
         key: `${analyticsType}:${start}:${end}`,
