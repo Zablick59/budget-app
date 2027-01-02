@@ -907,6 +907,7 @@ input[type="text"], input[type="number"], input[type="date"], select {
     cursor: pointer;
 }
 .analytics-trend-callout[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
+.analytics-trend-callout[aria-hidden="true"] { visibility: hidden; pointer-events: none; }
 .analytics-trend-callout-icon { max-width: 1.6em; overflow: hidden; font-size: 13px; line-height: 1; }
 .analytics-trend-stacked .analytics-trend-callout { font-size: 10px; }
 .analytics-trend-stacked .analytics-trend-callout-icon { font-size: 11px; }

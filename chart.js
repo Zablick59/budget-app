@@ -439,10 +439,11 @@ class BudgetTrend {
             const peak = this.bucket ?? peaks.get(item.id);
             const amount = this.bucket === null ? FinanceData.cents(item.amount) : amounts.get(item.id)[peak];
             if (!amount) return '';
+            const muted = selectedId !== 'all' && !selected(item.id);
             const share = BudgetChart.chartPercentLabel(amount / (this.bucket === null ? total : bucketTotals[peak]));
             const y = this.stacked ? anchors.get(item.id) : yAt(amounts.get(item.id)[peak]);
             const label = escapeHTML(`${item.name} · ${share} · ${chartRubles(amount)} ₽`);
-            return `<button type="button" class="analytics-trend-callout" data-series-id="${escapeHTML(item.id)}" data-x="${xAt(peak)}" data-y="${y}" aria-pressed="${selected(item.id)}" title="${label}" aria-label="${label}" style="--series-color:${escapeHTML(item.color)}">
+            return `<button type="button" class="analytics-trend-callout" data-series-id="${escapeHTML(item.id)}" data-x="${xAt(peak)}" data-y="${y}" aria-pressed="${selected(item.id)}"${muted ? ' aria-hidden="true" disabled' : ''} title="${label}" aria-label="${label}" style="--series-color:${escapeHTML(item.color)}">
                 <span class="analytics-trend-callout-icon" aria-hidden="true">${escapeHTML(item.icon)}</span>
                 <span class="analytics-trend-percent">${escapeHTML(share)}</span>
             </button>`;
@@ -490,10 +491,15 @@ class BudgetTrend {
             const coordinates = values.map((value, i) => ({ x: xAt(i), y: yAt(value), value }));
             paths.push({ id: item.id, points: coordinates });
             const points = coordinates.map(({ x, y }) => `${x.toFixed(2)} ${y.toFixed(2)}`);
+            const trace = points.map((point, i) => {
+                if (i > 0 && (values[i - 1] || values[i])) return `L${point}`;
+                if (values[i] || values[i + 1]) return `M${point}`;
+                return '';
+            }).join('');
             const dots = values.map((value, i) => value > 0 && (i === peaks.get(item.id) || count <= 12 || selected(item.id))
                 ? `<path d="M${points[i]}h.01" stroke-width="5"/>` : '').join('');
             return `<g class="analytics-trend-series${muted ? ' analytics-trend-muted' : ''}" data-series-id="${escapeHTML(item.id)}" stroke="${stroke}" stroke-linecap="round" stroke-linejoin="round" fill="none">
-                <path d="M${points.join('L')}" stroke-width="${selected(item.id) ? 2.6 : 1.8}"/>${dots}
+                <path d="${trace}" stroke-width="${selected(item.id) ? 2.6 : 1.8}"/>${dots}
             </g>`;
         }).join('');
     }
@@ -560,6 +566,7 @@ class BudgetTrend {
             const { x, y } = point;
             button.style.left = `${(box.left + box.right) / 2}px`;
             button.style.top = `${(box.top + box.bottom) / 2}px`;
+            if (button.disabled) return '';
             const color = escapeHTML(button.style.getPropertyValue('--series-color'));
             const id = escapeHTML(button.dataset.seriesId);
             const x1 = x * 400 / width;
@@ -569,13 +576,14 @@ class BudgetTrend {
         }).join('');
         if (this.stacked) {
             surface.querySelector('.analytics-trend-bar-icons').innerHTML = bars.map(bar => {
+                if (bar.muted) return '';
                 const size = Math.min(11, Math.floor(bar.width * width / 400 - 2), Math.floor(bar.height * height / 160 - 3));
                 if (size < 8) return '';
                 const icon = this.iconSegments?.segment(bar.icon).containing(0)?.segment ?? [...bar.icon][0];
                 if (!icon) return '';
                 const x = (bar.x + bar.width / 2) / 4;
                 const y = (bar.y + bar.height / 2) / 1.6;
-                return `<span class="${bar.muted ? 'analytics-trend-muted' : ''}" style="left:${x}%;top:${y}%;font-size:${size}px">${escapeHTML(icon)}</span>`;
+                return `<span style="left:${x}%;top:${y}%;font-size:${size}px">${escapeHTML(icon)}</span>`;
             }).join('');
         }
     }
