@@ -907,9 +907,16 @@ input[type="text"], input[type="number"], input[type="date"], select {
     cursor: pointer;
 }
 .analytics-trend-callout[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
-.analytics-trend-callout-icon { font-size: 13px; line-height: 1; }
+.analytics-trend-callout-icon { max-width: 1.6em; overflow: hidden; font-size: 13px; line-height: 1; }
 .analytics-trend-stacked .analytics-trend-callout { font-size: 10px; }
 .analytics-trend-stacked .analytics-trend-callout-icon { font-size: 11px; }
+.analytics-trend-bar-icons { position: absolute; inset: 0; pointer-events: none; }
+.analytics-trend-bar-icons span {
+    position: absolute;
+    line-height: 1;
+    transform: translate(-50%, -50%);
+    text-shadow: 0 0 2px #fff;
+}
 .analytics-trend-buckets { position: absolute; inset: 0; display: flex; }
 .analytics-trend-bucket {
     flex: 1;
@@ -919,11 +926,19 @@ input[type="text"], input[type="number"], input[type="date"], select {
     cursor: pointer;
 }
 .analytics-trend-bucket:focus-visible { outline-offset: -2px; }
-.analytics-trend-dates .analytics-trend-bucket-detail {
+.analytics-trend-bucket-detail {
+    position: absolute;
     left: 50%;
+    padding: 0 3px;
+    border: 0;
+    background: transparent;
     transform: translateX(-50%);
     color: var(--accent-text);
+    cursor: pointer;
+    font-size: 10px;
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .analytics-stats {
